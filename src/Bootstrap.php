@@ -18,7 +18,8 @@ use Tracy\Debugger;
  *
  * Env: STAGE, APP_DEBUG (debug mode of the console and, when set, of the web),
  * APP_DEVELOPERS (JSON list of developer keys - debug mode of the web by a cookie),
- * APP_ENV (comma-separated extra configs), APP_TEST (test mode, adds test.neon).
+ * APP_ENV (comma-separated extra configs), APP_TEST (test mode, adds test.neon), APP_SANDBOX
+ * (sandbox of a restore drill: outgoing HTTP to SANDBOX_HTTP_PROXY, no error e-mails, config/sandbox.neon).
  *
  * Several tenants (projects) in one code base: APP_ENV=project/<name> (config/project/<name>.neon)
  * adds config/project.neon (shared by all tenants, e.g. the database of the tenant from its
@@ -68,6 +69,9 @@ abstract class Bootstrap
 		$this->rootDir = $rootDir ?? dirname((string) (new ReflectionClass(static::class))->getFileName(), 2);
 		$this->configurator = new Configurator();
 		$this->configurator->loadEnv($this->rootDir);
+		if ($this->isSandbox()) {
+			$this->blockOutgoingHttp();
+		}
 		$this->configurator->handlePreprodAccess();
 
 		// Maintenance window of a deploy (adt/docker-deployer): web 503, console commands skipped,
@@ -138,8 +142,9 @@ abstract class Bootstrap
 			// Configurator turns an empty value of .env into null
 			$errorEmail = array_key_exists('ERROR_EMAIL', $_ENV) ? (string) $_ENV['ERROR_EMAIL'] : $this->errorEmail;
 			$logger = ErrorLogger::install($errorEmail);
-			if (!Debugger::$productionMode || $errorEmail === '') {
-				// no e-mails outside production
+			// no e-mails outside production; the sandbox runs in production mode over production
+			// data, its errors are not errors of the application
+			if (!Debugger::$productionMode || $errorEmail === '' || $this->isSandbox()) {
 				$logger->mailer = null;
 			}
 		}
@@ -180,6 +185,12 @@ abstract class Bootstrap
 
 		$this->addConfigs($interface);
 
+		// After the project's configs, so that it overrides their production values too (payment
+		// gateways, URLs of APIs, SSO ...)
+		if ($this->isSandbox() && is_file($this->rootDir . '/config/sandbox.neon')) {
+			$this->configurator->addConfig('sandbox');
+		}
+
 		if ($isTest) {
 			$this->configurator->addConfig('test');
 
@@ -199,5 +210,43 @@ abstract class Bootstrap
 		}
 
 		return $this->configurator->createContainer();
+	}
+
+
+	/** Sandbox of a restore drill (APP_SANDBOX in .env, server-management-scripts restore.sh merges it in) */
+	protected function isSandbox(): bool
+	{
+		return !empty($_ENV['APP_SANDBOX']);
+	}
+
+
+	/**
+	 * The sandbox runs the application over restored production data: no outgoing HTTP may leave it
+	 * except SANDBOX_NO_PROXY. Configs redirect services with a configured URL (config/sandbox.neon),
+	 * but clients with a hardcoded URL and credentials from the database would call live APIs on
+	 * behalf of the customers - hence a dead proxy (SANDBOX_HTTP_PROXY, typically http://127.0.0.1:9)
+	 * for everything. Without it the sandbox does not start at all.
+	 *
+	 * In the process environment and $_SERVER, not only $_ENV: Guzzle reads the proxy from $_SERVER
+	 * (php-fpm with clear_env has it nowhere else), libcurl from getenv(). Guzzle ignores HTTP_PROXY
+	 * outside the CLI (httpoxy), plain HTTP of the web is therefore not covered.
+	 */
+	private function blockOutgoingHttp(): void
+	{
+		if (empty($_ENV['SANDBOX_HTTP_PROXY'])) {
+			throw new \LogicException('APP_SANDBOX without SANDBOX_HTTP_PROXY - outgoing HTTP would not be blocked.');
+		}
+
+		$vars = [
+			'HTTP_PROXY' => (string) $_ENV['SANDBOX_HTTP_PROXY'],
+			'HTTPS_PROXY' => (string) $_ENV['SANDBOX_HTTP_PROXY'],
+			'NO_PROXY' => (string) ($_ENV['SANDBOX_NO_PROXY'] ?? ''),
+		];
+		foreach ($vars as $name => $value) {
+			foreach ([$name, strtolower($name)] as $envName) {
+				$_SERVER[$envName] = $value;
+				putenv("$envName=$value");
+			}
+		}
 	}
 }

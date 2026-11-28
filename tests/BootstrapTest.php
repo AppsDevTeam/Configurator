@@ -168,6 +168,44 @@ final class BootstrapTest extends TestCase
 		}
 	}
 
+	#[RunInSeparateProcess]
+	public function testSandboxBlocksOutgoingHttpAndAddsItsConfigLast(): void
+	{
+		$this->write('config/sandbox.neon', "parameters:\n\ttenant: sandbox\n\tfrom: sandbox\n");
+		$_ENV['APP_SANDBOX'] = '1';
+		$_ENV['SANDBOX_HTTP_PROXY'] = 'http://127.0.0.1:9';
+		$_ENV['SANDBOX_NO_PROXY'] = 'localhost';
+
+		$container = (new \FixtureApp\Bootstrap())->bootConsole();
+
+		// after addConfigs() of the project (tenant.neon)
+		$this->assertSame('sandbox', $container->getParameter('tenant'));
+		$this->assertSame('http://127.0.0.1:9', getenv('HTTPS_PROXY'));
+		$this->assertSame('http://127.0.0.1:9', $_SERVER['https_proxy']);
+		$this->assertSame('localhost', getenv('NO_PROXY'));
+	}
+
+	#[RunInSeparateProcess]
+	public function testSandboxWithoutProxyDoesNotStart(): void
+	{
+		$_ENV['APP_SANDBOX'] = '1';
+		$_ENV['SANDBOX_HTTP_PROXY'] = '';
+
+		$this->expectException(\LogicException::class);
+		new \FixtureApp\Bootstrap();
+	}
+
+	#[RunInSeparateProcess]
+	public function testWithoutSandboxNoProxyAndNoSandboxConfig(): void
+	{
+		$this->write('config/sandbox.neon', "parameters:\n\ttenant: sandbox\n");
+
+		$container = (new \FixtureApp\Bootstrap())->bootConsole();
+
+		$this->assertTrue($container->getParameter('tenant'));
+		$this->assertFalse(getenv('HTTPS_PROXY'));
+	}
+
 	private function write(string $file, string $content): void
 	{
 		$path = $this->root . '/' . $file;

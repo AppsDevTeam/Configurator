@@ -51,8 +51,8 @@ class Bootstrap extends \ADT\Bootstrap
 
 	protected function addConfigs(string $interface): void
 	{
-		// after common, interface/<ui|console>, stage/<STAGE>, APP_ENV and tenant configs, before test
-		$this->configurator->addConfig($_ENV['APP_SANDBOX'] ? 'sandbox' : null);
+		// after common, interface/<ui|console>, stage/<STAGE>, APP_ENV and tenant configs, before sandbox and test
+		$this->configurator->addConfig(\ADT\Configurator::isCli() ? 'cli-extra' : null);
 	}
 }
 ```
@@ -81,13 +81,34 @@ class Bootstrap extends \ADT\Bootstrap
   `QUERY_STRING`, the line of `exception.log`) keeps secrets of the query string
   (`tests/BootstrapWebTest.php`)
 - configs `common`, `interface/<ui|console>`, `stage/<STAGE>`, `APP_ENV` (comma-separated),
-  tenant configs, `addConfigs()`, `test` (`APP_TEST` in `.env` or env)
+  tenant configs, `addConfigs()`, `sandbox` (see *Sandbox of a restore drill*), `test` (`APP_TEST`
+  in `.env` or env)
 - tenants (several projects in one code base): `APP_ENV=project/<name>` (`config/project/<name>.neon`)
   adds `config/project.neon` (shared by the tenants) and `config/env/<STAGE>-<name>.neon`
   (`$tenantGroup`, null = off)
 - in test mode the parameters of [adt/make](https://github.com/AppsDevTeam/make) `make test`:
   `testDbName` from env `TEST_DB_NAME` (a suite with its own database) and `testShardSuffix`
   (`''` or `_<part>` from env `TEST_SHARD` or cookie `test_shard`) for a suite split into parts
+
+## Sandbox of a restore drill
+
+The restore drill of server-management-scripts (`restore.sh`) restores a production release with
+its data into an isolated VM zone and switches it into a sandbox by `.env.sandbox` (merged into
+`.env` of the release and passed to the containers). `APP_SANDBOX=1` makes `ADT\Bootstrap`:
+
+- send all outgoing HTTP to a dead proxy `SANDBOX_HTTP_PROXY` (e.g. `http://127.0.0.1:9`, except
+  `SANDBOX_NO_PROXY`) - clients with a hardcoded URL and credentials from the restored database
+  would otherwise call live APIs on behalf of the customers; without the proxy the application
+  does not start
+- send no error e-mails (production mode over production data)
+- add `config/sandbox.neon` of the project (optional) after all its configs - test endpoints of
+  payment gateways and other services with a configured URL
+
+```
+APP_SANDBOX=1
+SANDBOX_HTTP_PROXY=http://127.0.0.1:9
+SANDBOX_NO_PROXY=localhost,mysql,rabbitmq
+```
 
 ## Maintenance window
 
