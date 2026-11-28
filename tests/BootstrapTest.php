@@ -55,6 +55,11 @@ final class BootstrapTest extends TestCase
 					$this->configurator->addConfig('tenant');
 				}
 			}
+
+			class ProductionTestsBootstrap extends Bootstrap
+			{
+				protected bool $debugInTests = false;
+			}
 			PHP);
 		require_once $this->root . '/app/Bootstrap.php';
 	}
@@ -204,6 +209,35 @@ final class BootstrapTest extends TestCase
 
 		$this->assertTrue($container->getParameter('tenant'));
 		$this->assertFalse(getenv('HTTPS_PROXY'));
+	}
+
+	#[RunInSeparateProcess]
+	public function testWebDebugModeInTestModeByDefault(): void
+	{
+		$_ENV['APP_TEST'] = 1;
+
+		$this->assertTrue($this->webDebugMode(new \FixtureApp\Bootstrap()));
+	}
+
+	#[RunInSeparateProcess]
+	public function testWebWithoutDebugInTestsIsInProductionModeInTestMode(): void
+	{
+		$_ENV['APP_TEST'] = 1;
+
+		// developer keys only (APP_DEVELOPERS=[]) - production mode without a token
+		$this->assertSame([], $this->webDebugMode(new \FixtureApp\ProductionTestsBootstrap()));
+	}
+
+	#[RunInSeparateProcess]
+	public function testWebWithoutDebugInTestsKeepsAppDebugOutsideTestMode(): void
+	{
+		$this->assertTrue($this->webDebugMode(new \FixtureApp\ProductionTestsBootstrap()));
+	}
+
+	/** @return true|list<string> */
+	private function webDebugMode(\ADT\Bootstrap $bootstrap): bool|array
+	{
+		return (new \ReflectionMethod($bootstrap, 'webDebugMode'))->invoke($bootstrap);
 	}
 
 	private function write(string $file, string $content): void

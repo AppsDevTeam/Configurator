@@ -47,6 +47,13 @@ abstract class Bootstrap
 	 */
 	protected bool $strictDeprecations = true;
 
+	/**
+	 * Debug mode of web requests in test mode (APP_TEST, nginx on port 1420) by APP_DEBUG. false = they
+	 * run in production mode (error page, no Tracy bar), for tests that check what users get - a Tracy
+	 * bar echoes request headers and the error page differs. The developer token still turns it on.
+	 */
+	protected bool $debugInTests = true;
+
 	/** Directory of the tenant configs in APP_ENV (<group>/<name>), null = no tenants */
 	protected ?string $tenantGroup = 'project';
 
@@ -115,10 +122,24 @@ abstract class Bootstrap
 			};
 		}
 
-		// Locally APP_DEBUG is enough, on servers the cookie app-debug with a token signed by the SSH key
-		// of a developer from APP_DEVELOPERS, from an IP allowed by the proxy - make debug-token of adt/make
-		$this->configurator->setDebugMode($_ENV['APP_DEBUG'] ? true : json_decode($_ENV['APP_DEVELOPERS'] ?? '[]', true));
+		$this->configurator->setDebugMode($this->webDebugMode());
 		return $this->setupContainer('ui');
+	}
+
+
+	/**
+	 * Locally APP_DEBUG is enough, on servers the cookie app-debug with a token signed by the SSH key
+	 * of a developer from APP_DEVELOPERS, from an IP allowed by the proxy - make debug-token of adt/make
+	 *
+	 * @return true|list<string> true, or the developer keys for setDebugMode()
+	 */
+	protected function webDebugMode(): bool|array
+	{
+		$isTest = $_ENV['APP_TEST'] || getenv('APP_TEST');
+		if ($_ENV['APP_DEBUG'] && ($this->debugInTests || !$isTest)) {
+			return true;
+		}
+		return json_decode($_ENV['APP_DEVELOPERS'] ?? '[]', true);
 	}
 
 

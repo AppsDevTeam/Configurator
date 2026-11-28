@@ -65,6 +65,9 @@ class Bootstrap extends \ADT\Bootstrap
   CSP `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'self'` - the project overrides them in
   `common.neon`, `script-src` stays in the project (it depends on its templates)
 - debug mode: console `APP_DEBUG`, web `APP_DEBUG` or a developer token (see *Debug mode on servers*);
+  `protected bool $debugInTests = false` runs web requests in test mode (`APP_TEST`, nginx on port
+  1420) in production mode - for tests that check the error page or the absence of request data in
+  the output (the Tracy bar echoes the request headers);
   error page of production
   `src/error.phtml` of this package (500, AJAX gets just the text), `app/error.phtml` of the project
   replaces it
