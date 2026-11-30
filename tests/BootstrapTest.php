@@ -234,6 +234,70 @@ final class BootstrapTest extends TestCase
 		$this->assertTrue($this->webDebugMode(new \FixtureApp\ProductionTestsBootstrap()));
 	}
 
+	#[RunInSeparateProcess]
+	public function testWithoutDebugInTestsRebuildsOnlyTestsOfDeveloper(): void
+	{
+		$this->assertFalse($this->rebuildsInProductionTests(new \FixtureApp\ProductionTestsBootstrap()));
+
+		$_ENV['APP_TEST'] = 1;
+		$this->assertTrue($this->rebuildsInProductionTests(new \FixtureApp\ProductionTestsBootstrap()));
+		$this->assertFalse($this->rebuildsInProductionTests(new \FixtureApp\Bootstrap()));
+
+		$_ENV['APP_DEBUG'] = 0;
+		$this->assertFalse($this->rebuildsInProductionTests(new \FixtureApp\ProductionTestsBootstrap()));
+	}
+
+	#[RunInSeparateProcess]
+	public function testWithoutDebugInTestsLatteRefreshesTemplatesInTestsOfDeveloper(): void
+	{
+		$this->write('latte-stub.php', <<<'PHP'
+			<?php
+			namespace Latte {
+				class Engine
+				{
+					public bool $autoRefresh = false;
+
+					public function setAutoRefresh(bool $autoRefresh): void
+					{
+						$this->autoRefresh = $autoRefresh;
+					}
+				}
+			}
+			namespace Nette\Bridges\ApplicationLatte {
+				interface LatteFactory
+				{
+					public function create(): \Latte\Engine;
+				}
+			}
+			PHP);
+		require_once $this->root . '/latte-stub.php';
+		$this->write('config/interface/ui.neon', <<<'NEON'
+			services:
+				latteFactory:
+					implement: Nette\Bridges\ApplicationLatte\LatteFactory
+					setup:
+						- setAutoRefresh(false)
+			NEON);
+		$_ENV['APP_TEST'] = 1;
+		$bootstrap = new class ($this->root) extends \FixtureApp\ProductionTestsBootstrap {
+			// production mode by developer keys is not allowed in CLI
+			protected function webDebugMode(): bool|array
+			{
+				return false;
+			}
+		};
+
+		$container = $bootstrap->bootUI();
+
+		$this->assertFalse($container->getParameter('debugMode'));
+		$this->assertTrue($container->getByType(\Nette\Bridges\ApplicationLatte\LatteFactory::class)->create()->autoRefresh);
+	}
+
+	private function rebuildsInProductionTests(\ADT\Bootstrap $bootstrap): bool
+	{
+		return (new \ReflectionMethod($bootstrap, 'rebuildsInProductionTests'))->invoke($bootstrap);
+	}
+
 	/** @return true|list<string> */
 	private function webDebugMode(\ADT\Bootstrap $bootstrap): bool|array
 	{

@@ -67,7 +67,8 @@ class Bootstrap extends \ADT\Bootstrap
 - debug mode: console `APP_DEBUG`, web `APP_DEBUG` or a developer token (see *Debug mode on servers*);
   `protected bool $debugInTests = false` runs web requests in test mode (`APP_TEST`, nginx on port
   1420) in production mode - for tests that check the error page or the absence of request data in
-  the output (the Tracy bar echoes the request headers);
+  the output (the Tracy bar echoes the request headers); with `APP_DEBUG` (tests of a developer) the
+  container and the Latte templates are still rebuilt after a change, as in debug mode;
   error page of production
   `src/error.phtml` of this package (500, AJAX gets just the text), `app/error.phtml` of the project
   replaces it

@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace ADT;
 
+use Nette\DI\Compiler;
+use Nette\DI\CompilerExtension;
 use Nette\DI\Container;
+use Nette\DI\Definitions\FactoryDefinition;
 use ReflectionClass;
 use Tracy\Debugger;
 
@@ -123,6 +126,9 @@ abstract class Bootstrap
 		}
 
 		$this->configurator->setDebugMode($this->webDebugMode());
+		if ($this->rebuildsInProductionTests()) {
+			$this->rebuildOnChange();
+		}
 		return $this->setupContainer('ui');
 	}
 
@@ -140,6 +146,36 @@ abstract class Bootstrap
 			return true;
 		}
 		return json_decode($_ENV['APP_DEVELOPERS'] ?? '[]', true);
+	}
+
+
+	/**
+	 * Tests of a developer ($debugInTests = false with APP_DEBUG) run in production mode, which never
+	 * checks the files - they would run the container and templates of the last build, not the edited code
+	 */
+	protected function rebuildsInProductionTests(): bool
+	{
+		$isTest = $_ENV['APP_TEST'] || getenv('APP_TEST');
+		return $_ENV['APP_DEBUG'] && $isTest && !$this->debugInTests;
+	}
+
+
+	private function rebuildOnChange(): void
+	{
+		$this->configurator->setAutoRebuild(true);
+		// after LatteExtension, which sets auto refresh by debug mode; nette/application is not a dependency
+		$this->configurator->onCompile[] = static function (Configurator $configurator, Compiler $compiler): void {
+			$compiler->addExtension('adtRebuildOnChange', new class extends CompilerExtension {
+				public function beforeCompile(): void
+				{
+					foreach ($this->getContainerBuilder()->findByType('Nette\Bridges\ApplicationLatte\LatteFactory') as $definition) {
+						if ($definition instanceof FactoryDefinition) {
+							$definition->getResultDefinition()->addSetup('setAutoRefresh', [true]);
+						}
+					}
+				}
+			});
+		};
 	}
 
 
