@@ -129,7 +129,25 @@ abstract class Bootstrap
 		if ($this->rebuildsInProductionTests()) {
 			$this->rebuildOnChange();
 		}
-		return $this->setupContainer('ui');
+		$container = $this->setupContainer('ui');
+		if ($_ENV['APP_TEST'] || getenv('APP_TEST')) {
+			$this->checkErrorPresenter($container);
+		}
+		return $container;
+	}
+
+
+	/**
+	 * Without application.errorPresenter users get the English page of Nette:Error instead of the error page
+	 * of production (ADT\Utils\ErrorPresenter of adt/utils) - the tests fail instead. Nette sets the error
+	 * presenter in production mode only, in debug mode there is nothing to check.
+	 */
+	private function checkErrorPresenter(Container $container): void
+	{
+		$application = $container->getByType('Nette\Application\Application', false);
+		if ($application !== null && in_array('Nette:Error', [$application->errorPresenter, $application->error4xxPresenter], true)) {
+			throw new \LogicException('application.errorPresenter is not set, users would get Nette:Error - see ADT\Utils\ErrorPresenter of adt/utils');
+		}
 	}
 
 

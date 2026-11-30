@@ -71,7 +71,8 @@ class Bootstrap extends \ADT\Bootstrap
   container and the Latte templates are still rebuilt after a change, as in debug mode;
   error page of production
   `src/error.phtml` of this package (500, AJAX gets just the text), `app/error.phtml` of the project
-  replaces it
+  replaces it; web requests in test mode fail when `application.errorPresenter` is not set (users would
+  get the English page of `Nette:Error`) - `ADT\Utils\ErrorPresenter` of adt/utils renders the error page
 - Tracy (`log/`), `ADT\ErrorLogger` when adt/error-logger is installed (`$errorEmail`, null = off,
   e-mails only in production, never in test mode (`APP_TEST`); `ERROR_EMAIL` of `.env` overrides the recipient per stage, empty = no e-mails, e.g. CI), `temp/`, parameters `rootDir`, `appDir`, `wwwDir`
 - secrets hidden in the Tracy log (HTML and `.md`, the attachments of ErrorLogger e-mails) and on the

@@ -293,6 +293,55 @@ final class BootstrapTest extends TestCase
 		$this->assertTrue($container->getByType(\Nette\Bridges\ApplicationLatte\LatteFactory::class)->create()->autoRefresh);
 	}
 
+	#[RunInSeparateProcess]
+	public function testTestModeFailsWithoutErrorPresenter(): void
+	{
+		$this->expectException(\LogicException::class);
+		$this->bootUIWithErrorPresenter('Nette:Error');
+	}
+
+	#[RunInSeparateProcess]
+	public function testTestModeWithErrorPresenter(): void
+	{
+		$container = $this->bootUIWithErrorPresenter('Web:Error');
+
+		$this->assertSame('Web:Error', $container->getByType(\Nette\Application\Application::class)->errorPresenter);
+	}
+
+	private function bootUIWithErrorPresenter(string $errorPresenter): \Nette\DI\Container
+	{
+		$this->write('application-stub.php', <<<'PHP'
+			<?php
+			namespace Nette\Application;
+
+			class Application
+			{
+				public ?string $errorPresenter = null;
+				public ?string $error4xxPresenter = null;
+			}
+			PHP);
+		require_once $this->root . '/application-stub.php';
+		// what ApplicationExtension sets up in production mode
+		$this->write('config/interface/ui.neon', <<<NEON
+			services:
+				application:
+					factory: Nette\Application\Application
+					setup:
+						- \$errorPresenter = $errorPresenter
+						- \$error4xxPresenter = $errorPresenter
+			NEON);
+		$_ENV['APP_TEST'] = 1;
+		$bootstrap = new class ($this->root) extends \FixtureApp\ProductionTestsBootstrap {
+			// production mode by developer keys is not allowed in CLI
+			protected function webDebugMode(): bool|array
+			{
+				return false;
+			}
+		};
+
+		return $bootstrap->bootUI();
+	}
+
 	private function rebuildsInProductionTests(\ADT\Bootstrap $bootstrap): bool
 	{
 		return (new \ReflectionMethod($bootstrap, 'rebuildsInProductionTests'))->invoke($bootstrap);
