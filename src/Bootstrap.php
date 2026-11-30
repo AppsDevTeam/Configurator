@@ -195,13 +195,16 @@ abstract class Bootstrap
 			error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);
 		}
 
+		// APP_TEST comes from $_ENV (.env, CLI) or getenv() (www/index.php sets it by putenv as well)
+		$isTest = $_ENV['APP_TEST'] || getenv('APP_TEST');
+
 		if ($this->errorEmail !== null && class_exists(ErrorLogger::class)) {
 			// Configurator turns an empty value of .env into null
 			$errorEmail = array_key_exists('ERROR_EMAIL', $_ENV) ? (string) $_ENV['ERROR_EMAIL'] : $this->errorEmail;
 			$logger = ErrorLogger::install($errorEmail);
-			// no e-mails outside production; the sandbox runs in production mode over production
-			// data, its errors are not errors of the application
-			if (!Debugger::$productionMode || $errorEmail === '' || $this->isSandbox()) {
+			// no e-mails outside production; tests run in production mode too ($debugInTests, CI) and
+			// the sandbox over production data - their errors are not errors of the application
+			if (!Debugger::$productionMode || $errorEmail === '' || $isTest || $this->isSandbox()) {
 				$logger->mailer = null;
 			}
 		}
@@ -212,9 +215,6 @@ abstract class Bootstrap
 			'appDir' => $this->rootDir . '/app',
 			'wwwDir' => $this->rootDir . '/www',
 		]);
-
-		// APP_TEST comes from $_ENV (.env, CLI) or getenv() (www/index.php sets it by putenv as well)
-		$isTest = $_ENV['APP_TEST'] || getenv('APP_TEST');
 
 		// Before setConfigDirectory(): addConfig() resolves names against it, this one is an absolute path.
 		// Only with the http extension (nette/http) - its section would not compile without it.

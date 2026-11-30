@@ -143,6 +143,18 @@ final class BootstrapWebTest extends TestCase
 		$this->assertFileDoesNotExist($this->root . '/log/mail.txt');
 	}
 
+	public function testTestModeLogsWithoutMail(): void
+	{
+		$env = (string) file_get_contents($this->root . '/.env');
+		file_put_contents($this->root . '/.env', str_replace("APP_TEST=0\n", "APP_TEST=1\n", $env));
+		$this->write('config/test.neon', "parameters:\n\tfrom: test\n");
+		$port = $this->startServer(['FIXTURE_ROOT' => $this->root, 'FIXTURE_ERROR_LOGGER' => '1']);
+
+		$this->assertStringContainsString(' 500 ', $this->request($port, '/', [], []));
+		$this->assertStringContainsString('fixture-exception', $this->readLog('exception--*.html'));
+		$this->assertFileDoesNotExist($this->root . '/log/mail.txt');
+	}
+
 	public function testPreprodOnlyForAllowedIps(): void
 	{
 		$port = $this->startServer(['FIXTURE_ROOT' => $this->root]);
