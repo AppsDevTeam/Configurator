@@ -118,11 +118,18 @@ final class BootstrapWebTest extends TestCase
 		// value is nowhere else ($_GET, arguments).
 		$reports = str_replace('token=' . $this->secrets['query-token'], 'token=(url)', $reports);
 		$this->assertContainsMarkers($reports['html'], 'html', ['fixture-exception visible-post', 'visible-header',
-			'theme', 'visible-query', 'visible-env']);
+			'theme', 'visible-query']);
 		if ($errorLogger) {
+			// adt/error-logger >= 3.4.5 leaves the Environment section ($_SERVER, ini directives, phpinfo()) out of
+			// the logged reports: ini values have no key the scrubber could match (sendmail_path with a mail API key)
+			foreach (['html', 'md', 'mail'] as $file) {
+				$this->assertStringNotContainsString('visible-env', $reports[$file], "environment in $file");
+			}
 			$this->assertContainsMarkers($reports['md'], 'md', ['fixture-exception visible-post', 'visible-header',
 				'visible-query']);
 			$this->assertContainsMarkers($reports['mail'], 'mail', ['fixture-exception visible-post', 'visible-header']);
+		} else {
+			$this->assertContainsMarkers($reports['html'], 'html', ['visible-env']);
 		}
 		$this->assertContainsMarkers($reports['log'], 'log', ['fixture-exception visible-post']);
 

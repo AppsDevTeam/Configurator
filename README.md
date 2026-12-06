@@ -79,7 +79,8 @@ class Bootstrap extends \ADT\Bootstrap
   BlueScreen: a scrubber hides every key matching `$sensitiveKeys` (`*PASS*`, `*SECRET*`, `*TOKEN*`,
   `*_KEY*`, `*SALT*`, `*DSN*`, `*AUTH*`, `APP_DEVELOPERS`, cookies and the session ID, `app-debug`,
   `MAINTENANCE_BYPASS` ...) - `$_ENV` and `$_SERVER` carry the whole `.env` of the container - and the
-  value of every cookie, whatever its name (remember-me and similar logins). A project extends the
+  value of every cookie, whatever its name (remember-me and similar logins); ErrorLogger ≥ 3.4.5 leaves
+  the Environment section (`$_SERVER`, ini directives, `phpinfo()`) out of the logged reports. A project extends the
   pattern by overriding the property; a scrubber set by the project before is kept. Not covered:
   the `.md` report of plain Tracy prints request headers and unnamed call arguments raw (scrubbed only
   by ErrorLogger ≥ 3.4, which writes its own), and the URL (report title, `REQUEST_URI`,
