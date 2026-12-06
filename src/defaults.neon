@@ -6,6 +6,10 @@ http:
 		# The version of the framework is not a vulnerability, but it tells an attacker which exploits
 		# to try (WSTG-INFO-02); PHP sends its own header too, expose_php=0 is needed as well
 		X-Powered-By: null
+		# Pages carry personal data (filled forms, orders, accounts) - without it the browser may keep
+		# them in its disk cache and bfcache and show them after logout or to the next user of the
+		# computer (ASVS 14.3.2); static files are served by nginx and keep their caching
+		Cache-Control: no-store
 	csp:
 		object-src: none
 		base-uri: none

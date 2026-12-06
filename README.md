@@ -62,8 +62,16 @@ class Bootstrap extends \ADT\Bootstrap
 
 - `loadEnv()`, `handlePreprodAccess()` and `handleMaintenance()` (see below) in the constructor
 - `src/defaults.neon` of the package before `config/common.neon` (with nette/http only): no `X-Powered-By`,
-  CSP `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'self'` - the project overrides them in
-  `common.neon`, `script-src` stays in the project (it depends on its templates)
+  `Cache-Control: no-store` (since 7.10), CSP `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'self'` -
+  the project overrides them in `common.neon` (`http: headers:` merges with the defaults key by key, `null`
+  removes a header), `script-src` stays in the project (it depends on its templates)
+- `Cache-Control: no-store` on every response of the application (**behaviour change of 7.10**): pages carry
+  personal data and the browser would otherwise keep them in its disk cache and bfcache. Static files
+  served by nginx are not affected. A response that may be cached sets its own header in the presenter
+  (`$this->getHttpResponse()->setExpiration('1 hour')`, `$this->lastModified(..., expire: '1 hour')` or
+  `setHeader('Cache-Control', ...)` replace it); the whole application returns to the Nette default by
+  `http: headers: Cache-Control: null` in `common.neon`. A session started later in the request sends its own
+  `Cache-Control` (PHP `session.cache_limiter`, default `nocache`) over the one set before
 - debug mode: console `APP_DEBUG`, web `APP_DEBUG` or a developer token (see *Debug mode on servers*);
   `protected bool $debugInTests = false` runs web requests in test mode (`APP_TEST`, nginx on port
   1420) in production mode - for tests that check the error page or the absence of request data in
