@@ -90,7 +90,11 @@ class Bootstrap extends \ADT\Bootstrap
   `MAINTENANCE_BYPASS` ...) - `$_ENV` and `$_SERVER` carry the whole `.env` of the container - and the
   value of every cookie, whatever its name (remember-me and similar logins); ErrorLogger ≥ 3.4.5 leaves
   the Environment section (`$_SERVER`, ini directives, `phpinfo()`) out of the logged reports. A project extends the
-  pattern by overriding the property; a scrubber set by the project before is kept. Not covered:
+  pattern by overriding the property; a scrubber set by the project before is kept. Values of the env
+  keys that SOPS encrypts (`$secretEnvKeys`, `*PASSWORD*`, `*SECRET*`, `*TOKEN*`, `*KEY*`, as
+  `encrypted_regex` of adt/recipes) and of `$sensitiveKeys`, 8 characters and longer, are hidden under any
+  key (a DSN argument, a property of a service); the bar panels (DI container, dumps) hide the names of
+  those env keys (`Debugger::$keysToHide`), they have no scrubber. Not covered:
   the `.md` report of plain Tracy prints request headers and unnamed call arguments raw (scrubbed only
   by ErrorLogger ≥ 3.4, which writes its own), and the URL (report title, `REQUEST_URI`,
   `QUERY_STRING`, the line of `exception.log`) keeps secrets of the query string
