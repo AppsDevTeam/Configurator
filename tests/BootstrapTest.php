@@ -174,6 +174,41 @@ final class BootstrapTest extends TestCase
 	}
 
 	#[RunInSeparateProcess]
+	public function testSecretEnvValuesAreHiddenUnderAnyKey(): void
+	{
+		$secret = fn(string $name): string => 'sec' . 'ret-' . $name;
+		$_ENV = ['MAPS_API_KEYS' => $secret('maps'), 'SHORT_TOKEN' => 'short'] + $_ENV;
+
+		(new \FixtureApp\Bootstrap($this->root))->bootConsole();
+
+		// in an argument and a property of a service the value no longer has the name of its env key
+		$connect = static function (string $dsn): never {
+			throw new \RuntimeException('boom');
+		};
+		$service = new class ($secret('maps')) {
+			public function __construct(public string $value) {}
+		};
+		try {
+			$connect('https://maps.example/?k=' . $secret('maps'));
+		} catch (\RuntimeException $e) {
+			$file = $this->root . '/log/exception.html';
+			\Tracy\Debugger::getBlueScreen()->addPanel(fn() => ['tab' => 'service', 'panel' => \Tracy\Dumper::toHtml($service, [
+				\Tracy\Dumper::SCRUBBER => \Tracy\Debugger::getBlueScreen()->scrubber,
+			])]);
+			\Tracy\Debugger::getBlueScreen()->renderToFile($e, $file);
+			$this->assertStringNotContainsString($secret('maps'), (string) file_get_contents($file));
+		}
+
+		// bar panels dump with the exact key names only
+		$this->assertContains('maps_api_keys', \Tracy\Debugger::$keysToHide);
+		$this->assertStringNotContainsString($secret('maps'), \Tracy\Dumper::toText(['MAPS_API_KEYS' => $secret('maps')], [
+			\Tracy\Dumper::KEYS_TO_HIDE => \Tracy\Debugger::$keysToHide,
+		]));
+		// short values would hide every dump that contains them
+		$this->assertNotContains('short_token', \Tracy\Debugger::$keysToHide);
+	}
+
+	#[RunInSeparateProcess]
 	public function testSandboxBlocksOutgoingHttpAndAddsItsConfigLast(): void
 	{
 		$this->write('config/sandbox.neon', "parameters:\n\ttenant: sandbox\n\tfrom: sandbox\n");
