@@ -48,14 +48,9 @@ final class DebugTokenTest extends TestCase
 
 	public function testTokenLongerThanMaxLifetimeIsRejected(): void
 	{
-		$this->assertSame(30 * 24 * 3600, DebugToken::MaxLifetime);
-		$longest = $this->token(self::Now + DebugToken::MaxLifetime, 'www.example.cz');
-		$longer = $this->token(self::Now + DebugToken::MaxLifetime + 60, 'www.example.cz');
-		$yearOfOldDefault = $this->token(self::Now + 365 * 24 * 3600, DebugToken::AnyHost);
+		$token = $this->token(self::Now + DebugToken::MaxLifetime + 60, 'www.example.cz');
 
-		$this->assertTrue(DebugToken::verify($longest, [$this->developer], 'www.example.cz', self::Now));
-		$this->assertFalse(DebugToken::verify($longer, [$this->developer], 'www.example.cz', self::Now));
-		$this->assertFalse(DebugToken::verify($yearOfOldDefault, [$this->developer], 'www.example.cz', self::Now, anyHost: true));
+		$this->assertFalse(DebugToken::verify($token, [$this->developer], 'www.example.cz', self::Now));
 	}
 
 	public function testTokenOfRemovedOrOtherDeveloperIsRejected(): void

@@ -22,11 +22,8 @@ final class DebugToken
 	/** Namespace of the SSH signature (ssh-keygen -Y sign -n) */
 	public const Namespace = 'app-debug';
 
-	/**
-	 * Longest lifetime of a token a server accepts, counted from the moment of the request. A token cannot
-	 * be revoked (only the whole key of the developer), so a leaked cookie must not work for long.
-	 */
-	public const MaxLifetime = 30 * 24 * 3600;
+	/** Longest lifetime of a token a server accepts, counted from the moment of the request */
+	public const MaxLifetime = 366 * 24 * 3600;
 
 	/** Host of a token valid on every host */
 	public const AnyHost = '*';

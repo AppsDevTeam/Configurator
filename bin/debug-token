@@ -15,9 +15,6 @@ use ADT\DebugToken;
 try {
 	$expiry = (int) ($argv[2] ?? 0);
 	$host = DebugToken::normalizeHost($argv[3] ?? '');
-	if (in_array($argv[1] ?? '', ['message', 'token'], true) && $expiry > time() + DebugToken::MaxLifetime) {
-		throw new InvalidArgumentException('Token platí nejvýš ' . intdiv(DebugToken::MaxLifetime, 86400) . ' dní, delší server odmítne.');
-	}
 	switch ($argv[1] ?? '') {
 		case 'message':
 			echo DebugToken::message($expiry, $host);

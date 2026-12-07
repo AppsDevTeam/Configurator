@@ -208,7 +208,7 @@ The developer's own SSH key (ssh-ed25519) turns the debug mode on - nothing else
 
 - `APP_DEVELOPERS` (`config/project/.env.common`) is a JSON list of `"<Slug>@ssh-ed25519 <base64>"`, the
   public SSH keys of the developers - nothing secret.
-- The cookie `app-debug` carries a token: an expiry (at most 30 days, since 7.13; before 366) and a host
+- The cookie `app-debug` carries a token: an expiry (at most 366 days) and a host
   signed by the SSH key through ssh-agent (`ssh-keygen -Y sign -n app-debug`, `ADT\DebugToken`). The
   private key never leaves the developer's machine and never goes into a cookie.
 - The server turns the debug mode on only with the header `X-App-Debug-Allowed: 1`, which the edge
@@ -218,7 +218,7 @@ The developer's own SSH key (ssh-ed25519) turns the debug mode on - nothing else
 With [adt/make](https://github.com/AppsDevTeam/make) in any project:
 
 ```bash
-make debug-token [DOMAIN=www.example.cz] [DAYS=7]   # prints the cookie value
+make debug-token [DOMAIN=www.example.cz] [DAYS=365]   # prints the cookie value
 ```
 
 - A token of every host (`DOMAIN='*'`) is accepted only by a project with `APP_DEBUG_ANY_HOST=1` in
@@ -226,7 +226,7 @@ make debug-token [DOMAIN=www.example.cz] [DAYS=7]   # prints the cookie value
 
 - New developer: add `"<Slug>@" + ~/.ssh/id_ed25519.pub` (without the comment) to `APP_DEVELOPERS`, deploy.
 - Leaving developer: remove the line, deploy. Tokens of the key stop working at once.
-- A leaked cookie works only from the allowed IPs and until it expires (a single token cannot be revoked).
+- A leaked cookie works only from the allowed IPs and until it expires.
 
 ## Tracy bar with concurrent AJAX requests
 
@@ -243,8 +243,8 @@ and writing and merges the changes of concurrent requests. A storage set by the 
 
 Safer defaults on servers - check the project before the update:
 
-- **Debug token**: a server accepts a token valid at most 30 days ahead (was 366) and a token of every
-  host (`*`, the default of `make debug-token` of adt/make < 1.24) only with `APP_DEBUG_ANY_HOST=1` in `.env`.
+- **Debug token**: a server accepts a token of every host (`*`, the default of `make debug-token` of
+  adt/make < 1.24) only with `APP_DEBUG_ANY_HOST=1` in `.env`.
   Developers issue new tokens for the domain (`make debug-token DOMAIN=www.example.cz`).
 - **Error e-mails**: none on the stages `local` and `ci`, even when `ERROR_EMAIL` is set (typically in
   `.env.common`). A project with another non-server stage adds it to `$stagesWithoutErrorEmails`,
