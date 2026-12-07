@@ -162,6 +162,24 @@ final class BootstrapWebTest extends TestCase
 		$this->assertFileDoesNotExist($this->root . '/log/mail.txt');
 	}
 
+	public function testNoTracyBarInTestMode(): void
+	{
+		$env = (string) file_get_contents($this->root . '/.env');
+		file_put_contents($this->root . '/.env', str_replace("APP_DEBUG=0\n", "APP_DEBUG=1\n", $env));
+		$this->write('config/test.neon', "parameters:\n\tfrom: test\n");
+
+		$port = $this->startServer(['FIXTURE_ROOT' => $this->root]);
+		$response = $this->request($port, '/?ok', [], []);
+		$this->assertStringContainsString('fixture-ok', $response);
+		$this->assertStringContainsString('Tracy.Debug.init', $response, 'debug mode outside of test mode has the bar');
+
+		$env = (string) file_get_contents($this->root . '/.env');
+		file_put_contents($this->root . '/.env', str_replace("APP_TEST=0\n", "APP_TEST=1\n", $env));
+		$response = $this->request($port, '/?ok', [], []);
+		$this->assertStringContainsString('fixture-ok', $response);
+		$this->assertStringNotContainsString('Tracy.Debug.init', $response);
+	}
+
 	public function testPreprodOnlyForAllowedIps(): void
 	{
 		$port = $this->startServer(['FIXTURE_ROOT' => $this->root]);

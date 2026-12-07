@@ -57,6 +57,13 @@ abstract class Bootstrap
 	 */
 	protected bool $debugInTests = true;
 
+	/**
+	 * Tracy bar in test mode (APP_TEST): off by default - tests do not use it, it makes every response
+	 * bigger (over 1 MB with a larger DI container, Codeception then fails to strip the scripts from it)
+	 * and may cover elements a browser test clicks. Debug mode itself (BlueScreen) stays.
+	 */
+	protected bool $barInTests = false;
+
 	/** Directory of the tenant configs in APP_ENV (<group>/<name>), null = no tenants */
 	protected ?string $tenantGroup = 'project';
 
@@ -132,6 +139,9 @@ abstract class Bootstrap
 		$container = $this->setupContainer('ui');
 		if ($_ENV['APP_TEST'] || getenv('APP_TEST')) {
 			$this->checkErrorPresenter($container);
+			if (!$this->barInTests) {
+				Debugger::$showBar = false;
+			}
 		}
 		return $container;
 	}

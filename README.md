@@ -73,8 +73,9 @@ class Bootstrap extends \ADT\Bootstrap
   `http: headers: Cache-Control: null` in `common.neon`. A session started later in the request sends its own
   `Cache-Control` (PHP `session.cache_limiter`, default `nocache`) over the one set before
 - debug mode: console `APP_DEBUG`, web `APP_DEBUG` or a developer token (see *Debug mode on servers*);
-  `protected bool $debugInTests = false` runs web requests in test mode (`APP_TEST`, nginx on port
-  1420) in production mode - for tests that check the error page or the absence of request data in
+  web requests in test mode (`APP_TEST`, nginx on port 1420) have no Tracy bar (`protected bool
+  $barInTests = true` brings it back) - tests do not use it and it made responses over 1 MB;
+  `protected bool $debugInTests = false` runs web requests in test mode in production mode - for tests that check the error page or the absence of request data in
   the output (the Tracy bar echoes the request headers); with `APP_DEBUG` (tests of a developer) the
   container and the Latte templates are still rebuilt after a change, as in debug mode;
   error page of production

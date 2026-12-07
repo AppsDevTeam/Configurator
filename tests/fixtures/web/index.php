@@ -26,6 +26,13 @@ if ($logger instanceof \ADT\ErrorLogger && $logger->mailer !== null) {
 	};
 }
 
+// A page that renders without an error (in debug mode Tracy appends its bar)
+if (isset($_GET['ok'])) {
+	header('Content-Type: text/html; charset=utf-8');
+	echo '<!DOCTYPE html><html><body>fixture-ok</body></html>';
+	exit;
+}
+
 function processRequest(string $password, string $note): never
 {
 	throw new \RuntimeException('fixture-exception ' . $note);
