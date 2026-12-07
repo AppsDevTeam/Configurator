@@ -113,6 +113,22 @@ class Bootstrap extends \ADT\Bootstrap
   `testDbName` from env `TEST_DB_NAME` (a suite with its own database) and `testShardSuffix`
   (`''` or `_<part>` from env `TEST_SHARD` or cookie `test_shard`) for a suite split into parts
 
+## Content-Security-Policy with script-src (opt-in)
+
+The defaults restrict only what no template needs (`object-src`, `base-uri`, `frame-ancestors`). A project
+whose templates have no inline handlers (`onclick=`, `href="javascript:..."`) adds a script policy in
+`common.neon` - it merges with the defaults directive by directive, Nette generates the nonce per request
+and Latte adds it to every `<script>`:
+
+```neon
+http:
+	csp:
+		script-src: [nonce, strict-dynamic, self]
+```
+
+Try it on a test stage first: `cspReportOnly` with `nonce` does not work next to the defaults, Latte takes
+the nonce from the enforced `Content-Security-Policy` header, which then has none.
+
 ## Sandbox of a restore drill
 
 The restore drill of server-management-scripts (`restore.sh`) restores a production release with
