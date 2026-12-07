@@ -15,6 +15,9 @@ use ADT\DebugToken;
 try {
 	$expiry = (int) ($argv[2] ?? 0);
 	$host = DebugToken::normalizeHost($argv[3] ?? '');
+	if (in_array($argv[1] ?? '', ['message', 'token'], true) && $expiry > time() + DebugToken::MaxLifetime) {
+		throw new InvalidArgumentException('Token platí nejvýš ' . intdiv(DebugToken::MaxLifetime, 86400) . ' dní, delší server odmítne.');
+	}
 	switch ($argv[1] ?? '') {
 		case 'message':
 			echo DebugToken::message($expiry, $host);
@@ -24,6 +27,9 @@ try {
 			$token = DebugToken::create($expiry, $host, (string) stream_get_contents(STDIN));
 			$where = $host === DebugToken::AnyHost ? 'všechny domény' : $host;
 			echo "Cookie app-debug pro $where, platí do ", date('j. n. Y H:i e', $expiry), ":\n\n$token\n";
+			if ($host === DebugToken::AnyHost) {
+				fwrite(STDERR, "\nToken pro všechny domény server přijme jen s APP_DEBUG_ANY_HOST=1 v .env projektu.\n");
+			}
 			break;
 
 		default:

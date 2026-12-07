@@ -19,7 +19,12 @@ final class PreprodAccessTest extends TestCase
 		return [
 			'not preprod' => [['REMOTE_ADDR' => $edge, 'HTTP_X_REAL_IP' => '1.2.3.4'], self::ALLOWED, true],
 			'production port' => [['REMOTE_ADDR' => $edge, 'HTTP_X_REAL_IP' => '1.2.3.4', 'HTTP_X_FORWARDED_PORT' => '443'], self::ALLOWED, true],
-			'empty list = open' => [['REMOTE_ADDR' => $edge, 'HTTP_X_REAL_IP' => '1.2.3.4', 'HTTP_X_FORWARDED_PORT' => '4434'], ' ', true],
+			'empty list = closed' => [['REMOTE_ADDR' => $edge, 'HTTP_X_REAL_IP' => '1.2.3.4', 'HTTP_X_FORWARDED_PORT' => '4434'], ' ', false],
+			'empty list, smoke check from the bridge' => [['REMOTE_ADDR' => '172.17.0.1', 'HTTP_X_FORWARDED_PORT' => '4434'], '', true],
+			'empty list, VPN via edge' => [['REMOTE_ADDR' => $edge, 'HTTP_X_REAL_IP' => '10.8.0.6', 'HTTP_X_FORWARDED_PORT' => '4434'], '', true],
+			'empty list, not preprod' => [['REMOTE_ADDR' => $edge, 'HTTP_X_REAL_IP' => '1.2.3.4', 'HTTP_X_FORWARDED_PORT' => '443'], '', true],
+			'* = open' => [['REMOTE_ADDR' => $edge, 'HTTP_X_REAL_IP' => '1.2.3.4', 'HTTP_X_FORWARDED_PORT' => '4434'], ' * ', true],
+			'* among others matches nothing' => [['REMOTE_ADDR' => $edge, 'HTTP_X_REAL_IP' => '1.2.3.4', 'HTTP_X_FORWARDED_PORT' => '4434'], '78.80.93.27, *', false],
 			'foreign IP via edge' => [['REMOTE_ADDR' => $edge, 'HTTP_X_REAL_IP' => '1.2.3.4', 'HTTP_X_FORWARDED_PORT' => '4434'], self::ALLOWED, false],
 			'listed IP via edge' => [['REMOTE_ADDR' => $edge, 'HTTP_X_REAL_IP' => '78.80.93.27', 'HTTP_X_FORWARDED_PORT' => '4434'], self::ALLOWED, true],
 			'CIDR via edge' => [['REMOTE_ADDR' => $edge, 'HTTP_X_REAL_IP' => '203.0.113.200', 'HTTP_X_FORWARDED_PORT' => '4434'], self::ALLOWED, true],

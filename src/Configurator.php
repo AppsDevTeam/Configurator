@@ -108,9 +108,10 @@ final class Configurator extends \Nette\Bootstrap\Configurator
 
 	/**
 	 * Preprod (X-Forwarded-Port 4434 - the same header by which nginx serves release/www instead of
-	 * current/www) only for PREPROD_IPS of .env (comma-separated IPs or CIDRs, empty = open to all)
-	 * and private addresses: the smoke check of the deploy comes from the docker bridge, the VPN
-	 * from a private range. Web 403, the console is not affected. Call after loadEnv().
+	 * current/www) only for PREPROD_IPS of .env (comma-separated IPs or CIDRs, "*" = open to all) and
+	 * private addresses: the smoke check of the deploy comes from the docker bridge, the VPN from
+	 * a private range. Empty = private addresses only. Web 403, the console is not affected. Call
+	 * after loadEnv().
 	 */
 	public function handlePreprodAccess(): void
 	{
@@ -131,7 +132,7 @@ final class Configurator extends \Nette\Bootstrap\Configurator
 	 */
 	public static function isPreprodAllowed(array $server, string $allowedIps): bool
 	{
-		if (($server['HTTP_X_FORWARDED_PORT'] ?? null) !== '4434' || trim($allowedIps) === '') {
+		if (($server['HTTP_X_FORWARDED_PORT'] ?? null) !== '4434' || trim($allowedIps) === '*') {
 			return true;
 		}
 
@@ -299,6 +300,7 @@ final class Configurator extends \Nette\Bootstrap\Configurator
 	 * `make debug-token` of adt/make. Only when the edge proxy allows the IP of the client by the header
 	 * X-App-Debug-Allowed: 1 (nginx-proxy of server-management-scripts, NGINX_PROXY_DEBUG_IPS) - the
 	 * proxy always overwrites it, without the proxy (locally, directly) the cookie does nothing.
+	 * A token of every host ("*") only with APP_DEBUG_ANY_HOST in .env.
 	 *
 	 * @param string|string[]|null $list
 	 * @throws Exception
@@ -317,6 +319,7 @@ final class Configurator extends \Nette\Bootstrap\Configurator
 			$_COOKIE[DebugToken::CookieName] ?? null,
 			(array) $list,
 			(string) ($_SERVER['HTTP_HOST'] ?? ''),
+			anyHost: !empty($_ENV['APP_DEBUG_ANY_HOST']),
 		);
 	}
 

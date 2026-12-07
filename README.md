@@ -83,7 +83,11 @@ class Bootstrap extends \ADT\Bootstrap
   replaces it; web requests in test mode fail when `application.errorPresenter` is not set (users would
   get the English page of `Nette:Error`) - `ADT\Utils\ErrorPresenter` of adt/utils renders the error page
 - Tracy (`log/`), `ADT\ErrorLogger` when adt/error-logger is installed (`$errorEmail`, null = off,
-  e-mails only in production, never in test mode (`APP_TEST`); `ERROR_EMAIL` of `.env` overrides the recipient per stage, empty = no e-mails, e.g. CI), `temp/`, parameters `rootDir`, `appDir`, `wwwDir`
+  e-mails only in production and only on a server stage, never in test mode (`APP_TEST`) nor on the stages of
+  `$stagesWithoutErrorEmails` (default `local`, `ci` - since 7.13, whatever `ERROR_EMAIL` says: CI, console
+  commands with `APP_DEBUG=0` and a local emulation of production run in production mode as well);
+  `ERROR_EMAIL` of `.env` overrides the recipient per stage, empty = no e-mails), `temp/`, parameters
+  `rootDir`, `appDir`, `wwwDir`
 - secrets hidden in the Tracy log (HTML and `.md`, the attachments of ErrorLogger e-mails) and on the
   BlueScreen: a scrubber hides every key matching `$sensitiveKeys` (`*PASS*`, `*SECRET*`, `*TOKEN*`,
   `*_KEY*`, `*SALT*`, `*DSN*`, `*AUTH*`, `APP_DEVELOPERS`, cookies and the session ID, `app-debug`,
@@ -162,7 +166,8 @@ MAINTENANCE_BYPASS=
 
 Preprod of a deploy (port 4434 of the edge proxy, nginx serves `release/www` by the header
 `X-Forwarded-Port: 4434`) is open only to the IPs of `PREPROD_IPS` in `.env` - comma-separated
-IPs or CIDRs, empty = open to everybody:
+IPs or CIDRs; empty or missing = private addresses only (since 7.13, before open to everybody),
+`*` alone = open to everybody:
 
 ```
 PREPROD_IPS=78.80.93.27, 203.0.113.0/24
@@ -187,7 +192,7 @@ The developer's own SSH key (ssh-ed25519) turns the debug mode on - nothing else
 
 - `APP_DEVELOPERS` (`config/project/.env.common`) is a JSON list of `"<Slug>@ssh-ed25519 <base64>"`, the
   public SSH keys of the developers - nothing secret.
-- The cookie `app-debug` carries a token: an expiry (at most 366 days) and a host (`*` = every host)
+- The cookie `app-debug` carries a token: an expiry (at most 30 days, since 7.13; before 366) and a host
   signed by the SSH key through ssh-agent (`ssh-keygen -Y sign -n app-debug`, `ADT\DebugToken`). The
   private key never leaves the developer's machine and never goes into a cookie.
 - The server turns the debug mode on only with the header `X-App-Debug-Allowed: 1`, which the edge
@@ -197,12 +202,15 @@ The developer's own SSH key (ssh-ed25519) turns the debug mode on - nothing else
 With [adt/make](https://github.com/AppsDevTeam/make) in any project:
 
 ```bash
-make debug-token [DOMAIN=www.example.cz] [DAYS=365]   # prints the cookie value
+make debug-token [DOMAIN=www.example.cz] [DAYS=7]   # prints the cookie value
 ```
+
+- A token of every host (`DOMAIN='*'`) is accepted only by a project with `APP_DEBUG_ANY_HOST=1` in
+  `.env` (since 7.13): one cookie of it turns the debug mode on in every project that lists the key.
 
 - New developer: add `"<Slug>@" + ~/.ssh/id_ed25519.pub` (without the comment) to `APP_DEVELOPERS`, deploy.
 - Leaving developer: remove the line, deploy. Tokens of the key stop working at once.
-- A leaked cookie works only from the allowed IPs and until it expires.
+- A leaked cookie works only from the allowed IPs and until it expires (a single token cannot be revoked).
 
 ## Tracy bar with concurrent AJAX requests
 
@@ -212,6 +220,22 @@ locked for the whole request, so concurrent AJAX requests of one browser (a page
 signals at once) run one after another. `LockFreeFileSession` locks the file only while reading
 and writing and merges the changes of concurrent requests. A storage set by the project before
 `enableTracy()` (`Debugger::setSessionStorage()`) is kept.
+
+## Upgrading
+
+### 7.13
+
+Safer defaults on servers - check the project before the update:
+
+- **Debug token**: a server accepts a token valid at most 30 days ahead (was 366) and a token of every
+  host (`*`, the default of `make debug-token` of adt/make < 1.24) only with `APP_DEBUG_ANY_HOST=1` in `.env`.
+  Developers issue new tokens for the domain (`make debug-token DOMAIN=www.example.cz`).
+- **Error e-mails**: none on the stages `local` and `ci`, even when `ERROR_EMAIL` is set (typically in
+  `.env.common`). A project with another non-server stage adds it to `$stagesWithoutErrorEmails`,
+  `protected array $stagesWithoutErrorEmails = [];` in its `App\Bootstrap` returns to the previous behaviour.
+- **Preprod**: an empty or missing `PREPROD_IPS` no longer opens preprod to everybody, only to private
+  addresses (smoke check of the deploy, VPN). Set the IPs of the office in `.env.<stage>`, or
+  `PREPROD_IPS=*` for a public preprod as before.
 
 ## Tests
 

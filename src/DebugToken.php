@@ -6,7 +6,7 @@ namespace ADT;
 
 /**
  * Developer cookie of the debug mode (app-debug): "<expiry>.<host>.<signature>", a signature of the
- * expiry and the host ("*" = every host) by the SSH key (ssh-ed25519) of a developer, made by
+ * expiry and the host ("*" = every host, accepted only with $anyHost) by the SSH key (ssh-ed25519) of a developer, made by
  * `ssh-keygen -Y sign -n app-debug` (SSHSIG). Servers know only the public SSH keys (APP_DEVELOPERS,
  * "<slug>@ssh-ed25519 <base64>"), nothing secret is deployed, and a leaked cookie stops working when
  * it expires. On top of that ADT\Configurator requires the header X-App-Debug-Allowed: 1 of the
@@ -22,8 +22,11 @@ final class DebugToken
 	/** Namespace of the SSH signature (ssh-keygen -Y sign -n) */
 	public const Namespace = 'app-debug';
 
-	/** Longest lifetime of a token a server accepts, counted from the moment of the request */
-	public const MaxLifetime = 366 * 24 * 3600;
+	/**
+	 * Longest lifetime of a token a server accepts, counted from the moment of the request. A token cannot
+	 * be revoked (only the whole key of the developer), so a leaked cookie must not work for long.
+	 */
+	public const MaxLifetime = 30 * 24 * 3600;
 
 	/** Host of a token valid on every host */
 	public const AnyHost = '*';
@@ -64,8 +67,10 @@ final class DebugToken
 	/**
 	 * @param string[] $developers lines of APP_DEVELOPERS ("<slug>@ssh-ed25519 <base64>"), other lines
 	 *                             are ignored
+	 * @param bool $anyHost accept a token of every host ("*") - one cookie of it works on every project
+	 *                      that has the key of the developer
 	 */
-	public static function verify(mixed $token, array $developers, string $host, ?int $now = null): bool
+	public static function verify(mixed $token, array $developers, string $host, ?int $now = null, bool $anyHost = false): bool
 	{
 		if (
 			!is_string($token)
@@ -78,7 +83,7 @@ final class DebugToken
 		if ((int) $expiry <= $now || (int) $expiry > $now + self::MaxLifetime) {
 			return false;
 		}
-		if ($tokenHost !== self::AnyHost && $tokenHost !== self::normalizeHost($host)) {
+		if ($tokenHost === self::AnyHost ? !$anyHost : $tokenHost !== self::normalizeHost($host)) {
 			return false;
 		}
 
