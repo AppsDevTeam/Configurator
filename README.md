@@ -183,8 +183,8 @@ MAINTENANCE_BYPASS=
 Preprod of a deploy (port 4434 of the edge proxy, nginx serves `release/www` by the header
 `X-Forwarded-Port: 4434`) is decided by the edge proxy: nginx-proxy sends `X-App-Preprod-Allowed: 1`
 for the IPs of its `NGINX_PROXY_PREPROD_IPS` and for the host (the smoke check of the deploy goes
-through the proxy of each host), `0` for anybody else (since 7.13). The list of who may see preprod
-is thus one per server, not one per project.
+through the proxy of each host), `0` for anybody else (since 7.13). `PREPROD_IPS` of the project
+(comma-separated IPs or CIDRs) adds its own IPs on top of the list of the server (since 7.14).
 
 ```php
 $configurator->loadEnv(__DIR__ . '/..');
@@ -197,10 +197,10 @@ $configurator->handlePreprodAccess();
 - nginx of adt/recipes (≥ 1.20) passes the header only from the edge proxy (empty otherwise), so
   nobody bypassing the proxy (host port over the VPN, a container of a shared network) can claim it
 - `PREPROD_IPS=*` in `.env` = open to everybody, whatever the proxy says
-- without the header at all (an edge proxy that does not send it yet) the rules before 7.13 apply:
-  `PREPROD_IPS` (comma-separated IPs or CIDRs) and private and loopback addresses; the client is
-  `X-Real-IP` when the request comes from a private address, otherwise `REMOTE_ADDR`; an invalid
-  entry matches nothing
+- without the header at all (an edge proxy that does not send it yet) also private and loopback
+  addresses
+- the client is `X-Real-IP` when the request comes from a private address, otherwise `REMOTE_ADDR`;
+  an invalid entry of `PREPROD_IPS` matches nothing
 
 ## Debug mode on servers
 
@@ -221,8 +221,9 @@ With [adt/make](https://github.com/AppsDevTeam/make) in any project:
 make debug-token [DOMAIN=www.example.cz] [DAYS=365]   # prints the cookie value
 ```
 
-- A token of every host (`DOMAIN='*'`) is accepted only by a project with `APP_DEBUG_ANY_HOST=1` in
-  `.env` (since 7.13): one cookie of it turns the debug mode on in every project that lists the key.
+- A token of every host (`DOMAIN='*'`): one cookie turns the debug mode on in every project that lists
+  the key. A project turns it off by `APP_DEBUG_ANY_HOST=0` in `.env` (since 7.14, in 7.13 it had to
+  turn it on by `APP_DEBUG_ANY_HOST=1`).
 
 - New developer: add `"<Slug>@" + ~/.ssh/id_ed25519.pub` (without the comment) to `APP_DEVELOPERS`, deploy.
 - Leaving developer: remove the line, deploy. Tokens of the key stop working at once.
@@ -238,6 +239,13 @@ and writing and merges the changes of concurrent requests. A storage set by the 
 `enableTracy()` (`Debugger::setSessionStorage()`) is kept.
 
 ## Upgrading
+
+### 7.14
+
+- **Debug token of every host** (`*`) works again on every project, `APP_DEBUG_ANY_HOST=0` in `.env`
+  turns it off (7.13 accepted it only with `APP_DEBUG_ANY_HOST=1`).
+- **Preprod**: `PREPROD_IPS` of the project allows its IPs on top of the list of the server
+  (`NGINX_PROXY_PREPROD_IPS`); in 7.13 the header of the edge proxy alone decided.
 
 ### 7.13
 
