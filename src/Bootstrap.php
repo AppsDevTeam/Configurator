@@ -37,10 +37,19 @@ abstract class Bootstrap
 
 	/**
 	 * Recipient of the errors of production (adt/error-logger, when installed); null = no ErrorLogger.
-	 * ERROR_EMAIL of .env overrides it per stage, empty = errors only in log/, no e-mails (CI runs in
-	 * production mode, its log/ is an artifact of the job).
+	 * ERROR_EMAIL of .env overrides it per stage, empty = errors only in log/, no e-mails.
 	 */
 	protected ?string $errorEmail = 'error@mail.appsdevteam.com';
+
+	/**
+	 * Stages that are not a server (STAGE of adt/make): no error e-mails there whatever ERROR_EMAIL says -
+	 * CI, console commands with APP_DEBUG=0 and a local emulation of production run in production mode
+	 * too, and projects keep ERROR_EMAIL in .env.common, which every stage gets. [] = e-mails on every
+	 * stage (before 7.13).
+	 *
+	 * @var list<string>
+	 */
+	protected array $stagesWithoutErrorEmails = ['local', 'ci'];
 
 	/**
 	 * Deprecations in strict mode of Tracy: true = a deprecation in a web request ends with an error
@@ -274,7 +283,10 @@ abstract class Bootstrap
 			$logger = ErrorLogger::install($errorEmail);
 			// no e-mails outside production; tests run in production mode too ($debugInTests, CI) and
 			// the sandbox over production data - their errors are not errors of the application
-			if (!Debugger::$productionMode || $errorEmail === '' || $isTest || $this->isSandbox()) {
+			if (
+				!Debugger::$productionMode || $errorEmail === '' || $isTest || $this->isSandbox()
+				|| in_array((string) ($_ENV['STAGE'] ?? ''), ['', ...$this->stagesWithoutErrorEmails], true)
+			) {
 				$logger->mailer = null;
 			}
 		}

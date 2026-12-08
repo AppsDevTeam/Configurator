@@ -33,8 +33,9 @@ final class BootstrapWebTest extends TestCase
 			$this->secrets[$name] = 'sec' . bin2hex(random_bytes(8));
 		}
 
+		// a server stage - no error e-mails on local and ci
 		$this->write('.env', implode("\n", [
-			'STAGE=local',
+			'STAGE=main',
 			'APP_DEBUG=0',
 			'APP_DEVELOPERS=["ssh-ed25519 ' . $this->secrets['developer'] . '"]',
 			'APP_ENV=',
@@ -46,7 +47,9 @@ final class BootstrapWebTest extends TestCase
 		]) . "\n");
 		$this->write('config/common.neon', "parameters:\n\tfrom: common\n");
 		$this->write('config/interface/ui.neon', "parameters:\n\tinterface: ui\n");
-		$this->write('config/stage/local.neon', "parameters:\n\tstage: local\n");
+		foreach (['main', 'local', 'ci'] as $stage) {
+			$this->write("config/stage/$stage.neon", "parameters:\n\tstage: $stage\n");
+		}
 		$this->write('app/Bootstrap.php', <<<'PHP'
 			<?php
 			namespace FixtureApp;
@@ -57,6 +60,9 @@ final class BootstrapWebTest extends TestCase
 				{
 					if (!getenv('FIXTURE_ERROR_LOGGER')) {
 						$this->errorEmail = null;
+					}
+					if (getenv('FIXTURE_MAIL_ALL_STAGES')) {
+						$this->stagesWithoutErrorEmails = [];
 					}
 					// nette/http, latte ... are not dependencies of the library
 					$this->configurator->defaultExtensions = array_intersect_key(
@@ -150,6 +156,43 @@ final class BootstrapWebTest extends TestCase
 		$this->assertFileDoesNotExist($this->root . '/log/mail.txt');
 	}
 
+	public function testServerStageMails(): void
+	{
+		$port = $this->startServer(['FIXTURE_ROOT' => $this->root, 'FIXTURE_ERROR_LOGGER' => '1']);
+
+		$this->assertStringContainsString(' 500 ', $this->request($port, '/', [], []));
+		$this->assertStringContainsString('fixture-exception', $this->readLog('mail.txt'));
+	}
+
+	/** Production mode outside a server: CI, console with APP_DEBUG=0, local emulation of production */
+	#[DataProvider('nonServerStages')]
+	public function testNonServerStageLogsWithoutMailWhateverErrorEmailSays(string $stage): void
+	{
+		$env = (string) file_get_contents($this->root . '/.env');
+		file_put_contents($this->root . '/.env', str_replace("STAGE=main\n", "STAGE=$stage\n", $env) . "ERROR_EMAIL=errors@example.com\n");
+		$port = $this->startServer(['FIXTURE_ROOT' => $this->root, 'FIXTURE_ERROR_LOGGER' => '1']);
+
+		$this->assertStringContainsString(' 500 ', $this->request($port, '/', [], []));
+		$this->assertStringContainsString('fixture-exception', $this->readLog('exception--*.html'));
+		$this->assertFileDoesNotExist($this->root . '/log/mail.txt');
+	}
+
+	/** @return array<string, array{string}> */
+	public static function nonServerStages(): array
+	{
+		return ['local' => ['local'], 'ci' => ['ci']];
+	}
+
+	public function testStagesWithoutErrorEmailsCanBeEmptied(): void
+	{
+		$env = (string) file_get_contents($this->root . '/.env');
+		file_put_contents($this->root . '/.env', str_replace("STAGE=main\n", "STAGE=local\n", $env));
+		$port = $this->startServer(['FIXTURE_ROOT' => $this->root, 'FIXTURE_ERROR_LOGGER' => '1', 'FIXTURE_MAIL_ALL_STAGES' => '1']);
+
+		$this->assertStringContainsString(' 500 ', $this->request($port, '/', [], []));
+		$this->assertStringContainsString('fixture-exception', $this->readLog('mail.txt'));
+	}
+
 	public function testTestModeLogsWithoutMail(): void
 	{
 		$env = (string) file_get_contents($this->root . '/.env');
@@ -198,6 +241,26 @@ final class BootstrapWebTest extends TestCase
 		}
 	}
 
+	public function testDebugModeByTokenOfHostOrOfEveryHostWhenAllowed(): void
+	{
+		[$developer, $secretKey] = DebugTokenTest::sshKey('JohnDoe');
+		$env = (string) file_get_contents($this->root . '/.env');
+		$env = (string) preg_replace('~^APP_DEVELOPERS=.*$~m', 'APP_DEVELOPERS=' . json_encode([$developer], JSON_UNESCAPED_SLASHES), $env);
+		file_put_contents($this->root . '/.env', $env);
+		$port = $this->startServer(['FIXTURE_ROOT' => $this->root]);
+		$expiry = time() + 3600;
+		$cookie = fn(string $host): string => 'Cookie: app-debug=' . DebugTokenTest::signedToken($secretKey, $expiry, $host);
+
+		// BlueScreen shows the exception, the error page of production does not
+		$this->assertStringContainsString('fixture-exception', $this->request($port, '/', ['X-App-Debug-Allowed: 1', $cookie('127.0.0.1')], []));
+		$this->assertStringNotContainsString('fixture-exception', $this->request($port, '/', [$cookie('127.0.0.1')], []), 'without the proxy');
+		$this->assertStringNotContainsString('fixture-exception', $this->request($port, '/', ['X-App-Debug-Allowed: 1', $cookie('www.other.cz')], []));
+		$this->assertStringNotContainsString('fixture-exception', $this->request($port, '/', ['X-App-Debug-Allowed: 1', $cookie('*')], []));
+
+		file_put_contents($this->root . '/.env', "APP_DEBUG_ANY_HOST=1\n", FILE_APPEND);
+		$this->assertStringContainsString('fixture-exception', $this->request($port, '/', ['X-App-Debug-Allowed: 1', $cookie('*')], []));
+	}
+
 	/** @param list<string> $markers */
 	private function assertContainsMarkers(string $content, string $file, array $markers): void
 	{
@@ -219,7 +282,8 @@ final class BootstrapWebTest extends TestCase
 			[0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', $this->root . '/server.log', 'w']],
 			$pipes,
 			null,
-			$env + ['PATH' => (string) getenv('PATH')],
+			// without PHP_INI_SCAN_DIR the php of appsdevteam/php images loads no extensions (sodium of DebugToken)
+			$env + ['PATH' => (string) getenv('PATH')] + array_filter(['PHP_INI_SCAN_DIR' => (string) getenv('PHP_INI_SCAN_DIR')]),
 		) ?: null;
 		$this->assertNotNull($this->server);
 

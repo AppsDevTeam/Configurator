@@ -30,24 +30,25 @@ final class DebugTokenTest extends TestCase
 		$this->assertFalse(DebugToken::verify($token, [$this->developer], 'www.other.cz', self::Now));
 	}
 
-	public function testTokenForAnyHostIsValidEverywhere(): void
+	public function testTokenForAnyHostIsValidEverywhereOnlyWhenAllowed(): void
 	{
 		$token = $this->token(self::Expiry, DebugToken::AnyHost);
 
-		$this->assertTrue(DebugToken::verify($token, [$this->developer], 'www.example.cz', self::Now));
-		$this->assertTrue(DebugToken::verify($token, [$this->developer], 'admin.other.cz', self::Now));
+		$this->assertFalse(DebugToken::verify($token, [$this->developer], 'www.example.cz', self::Now));
+		$this->assertTrue(DebugToken::verify($token, [$this->developer], 'www.example.cz', self::Now, anyHost: true));
+		$this->assertTrue(DebugToken::verify($token, [$this->developer], 'admin.other.cz', self::Now, anyHost: true));
 	}
 
 	public function testExpiredTokenIsRejected(): void
 	{
-		$token = $this->token(self::Expiry, DebugToken::AnyHost);
+		$token = $this->token(self::Expiry, 'www.example.cz');
 
 		$this->assertFalse(DebugToken::verify($token, [$this->developer], 'www.example.cz', self::Expiry));
 	}
 
 	public function testTokenLongerThanMaxLifetimeIsRejected(): void
 	{
-		$token = $this->token(self::Now + DebugToken::MaxLifetime + 60, DebugToken::AnyHost);
+		$token = $this->token(self::Now + DebugToken::MaxLifetime + 60, 'www.example.cz');
 
 		$this->assertFalse(DebugToken::verify($token, [$this->developer], 'www.example.cz', self::Now));
 	}
@@ -55,7 +56,7 @@ final class DebugTokenTest extends TestCase
 	public function testTokenOfRemovedOrOtherDeveloperIsRejected(): void
 	{
 		[$other] = self::sshKey('JohnDoe');
-		$token = $this->token(self::Expiry, DebugToken::AnyHost);
+		$token = $this->token(self::Expiry, 'www.example.cz');
 
 		$this->assertFalse(DebugToken::verify($token, [], 'www.example.cz', self::Now));
 		$this->assertFalse(DebugToken::verify($token, [$other], 'www.example.cz', self::Now));
@@ -71,7 +72,7 @@ final class DebugTokenTest extends TestCase
 		$longer = (self::Expiry + 60) . '.www.example.cz.' . $signature;
 		$everywhere = self::Expiry . '.*.' . $signature;
 		$this->assertFalse(DebugToken::verify($longer, [$this->developer], 'www.example.cz', self::Now));
-		$this->assertFalse(DebugToken::verify($everywhere, [$this->developer], 'www.other.cz', self::Now));
+		$this->assertFalse(DebugToken::verify($everywhere, [$this->developer], 'www.other.cz', self::Now, anyHost: true));
 
 		// other encodings of the same signature (unused bits of the last character) are rejected too
 		$last = substr($signature, -1);
@@ -85,7 +86,7 @@ final class DebugTokenTest extends TestCase
 	{
 		$keys = [$this->developer, 'JohnDoe@' . password_hash('x', PASSWORD_DEFAULT), 'JohnDoe@ssh-rsa AAAAB3', 'x'];
 		foreach ([null, '', ['x'], 'JohnDoe@password', '1.*.x', self::Expiry . '.*.' . str_repeat('A', 86)] as $cookie) {
-			$this->assertFalse(DebugToken::verify($cookie, $keys, 'www.example.cz', self::Now));
+			$this->assertFalse(DebugToken::verify($cookie, $keys, 'www.example.cz', self::Now, anyHost: true));
 		}
 	}
 
@@ -100,10 +101,10 @@ final class DebugTokenTest extends TestCase
 		try {
 			exec('ssh-keygen -q -t ed25519 -N "" -C test -f ' . escapeshellarg($dir . '/key'));
 			$expiry = time() + 3600;
-			file_put_contents($dir . '/message', DebugToken::message($expiry, '*'));
+			file_put_contents($dir . '/message', DebugToken::message($expiry, 'www.example.cz'));
 			exec('ssh-keygen -Y sign -n app-debug -f ' . escapeshellarg($dir . '/key') . ' ' . escapeshellarg($dir . '/message') . ' 2>/dev/null');
 
-			$token = DebugToken::create($expiry, '*', (string) file_get_contents($dir . '/message.sig'));
+			$token = DebugToken::create($expiry, 'www.example.cz', (string) file_get_contents($dir . '/message.sig'));
 			$developer = 'Test@' . trim((string) file_get_contents($dir . '/key.pub'));
 			$this->assertTrue(DebugToken::verify($token, [$developer], 'www.example.cz'));
 		} finally {
@@ -119,14 +120,19 @@ final class DebugTokenTest extends TestCase
 
 	private function token(int $expiry, string $host): string
 	{
-		$signature = sodium_crypto_sign_detached(DebugToken::signedData(DebugToken::message($expiry, $host)), $this->secretKey);
+		return self::signedToken($this->secretKey, $expiry, $host);
+	}
+
+	public static function signedToken(string $secretKey, int $expiry, string $host): string
+	{
+		$signature = sodium_crypto_sign_detached(DebugToken::signedData(DebugToken::message($expiry, $host)), $secretKey);
 		$sshsig = 'SSHSIG' . pack('N', 1) . self::str('key') . self::str('app-debug') . self::str('') . self::str('sha512')
 			. self::str(self::str('ssh-ed25519') . self::str($signature));
 		return DebugToken::create($expiry, $host, "-----BEGIN SSH SIGNATURE-----\n" . chunk_split(base64_encode($sshsig), 70) . "-----END SSH SIGNATURE-----\n");
 	}
 
 	/** @return array{string, string} line of APP_DEVELOPERS and the secret key */
-	private static function sshKey(string $slug): array
+	public static function sshKey(string $slug): array
 	{
 		$keyPair = sodium_crypto_sign_keypair();
 		$blob = self::str('ssh-ed25519') . self::str(sodium_crypto_sign_publickey($keyPair));
