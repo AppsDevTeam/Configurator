@@ -184,7 +184,9 @@ Preprod of a deploy (port 4434 of the edge proxy, nginx serves `release/www` by 
 `X-Forwarded-Port: 4434`) is decided by the edge proxy: nginx-proxy sends `X-App-Preprod-Allowed: 1`
 for the IPs of its `NGINX_PROXY_PREPROD_IPS` and for the host (the smoke check of the deploy goes
 through the proxy of each host), `0` for anybody else (since 7.13). `PREPROD_IPS` of the project
-(comma-separated IPs or CIDRs) adds its own IPs on top of the list of the server (since 7.14).
+(comma-separated IPs or CIDRs) adds its own IPs on top of the list of the server (since 7.14),
+compared with `REMOTE_ADDR` only - nginx of adt/recipes (≥ 1.14) puts the client there by `real_ip` for
+the edge proxy alone, `X-Real-IP` of a request bypassing the proxy is whatever the client sent (7.14.1).
 
 ```php
 $configurator->loadEnv(__DIR__ . '/..');
@@ -222,8 +224,11 @@ make debug-token [DOMAIN=www.example.cz] [DAYS=365]   # prints the cookie value
 ```
 
 - A token of every host (`DOMAIN='*'`): one cookie turns the debug mode on in every project that lists
-  the key. A project turns it off by `APP_DEBUG_ANY_HOST=0` in `.env` (since 7.14, in 7.13 it had to
-  turn it on by `APP_DEBUG_ANY_HOST=1`).
+  the key. **This is the intended default** (one cookie for all projects of a developer, limited by the IP
+  allowlist of the edge proxy), decided by the owner after 7.13 had made it opt-in - do not change it
+  without his explicit consent. A project turns it off by `APP_DEBUG_ANY_HOST=0` (or `false`, `no`,
+  `off`) in `.env`; an empty or missing value keeps it on (since 7.14.1, in 7.14 an empty value
+  turned it off).
 
 - New developer: add `"<Slug>@" + ~/.ssh/id_ed25519.pub` (without the comment) to `APP_DEVELOPERS`, deploy.
 - Leaving developer: remove the line, deploy. Tokens of the key stop working at once.
@@ -239,6 +244,16 @@ and writing and merges the changes of concurrent requests. A storage set by the 
 `enableTracy()` (`Debugger::setSessionStorage()`) is kept.
 
 ## Upgrading
+
+### 7.14.1
+
+- **Preprod**: `PREPROD_IPS` of the project is compared with `REMOTE_ADDR` only when the edge proxy
+  sends `X-App-Preprod-Allowed` - in 7.14 a request bypassing the proxy (host port over the VPN,
+  a container of a shared network) got in with a forged `X-Real-IP` of a listed IP. A project on
+  adt/recipes older than 1.14 (no `real_ip`) has the proxy in `REMOTE_ADDR`, so its own list does not
+  match there - put the IPs into `NGINX_PROXY_PREPROD_IPS` of the server.
+- **Debug token of every host**: an empty `APP_DEBUG_ANY_HOST=` keeps the default (on), only an explicit
+  false value turns it off.
 
 ### 7.14
 

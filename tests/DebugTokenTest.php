@@ -143,4 +143,14 @@ final class DebugTokenTest extends TestCase
 	{
 		return pack('N', strlen($value)) . $value;
 	}
+
+	public function testAnyHostTokenIsAllowedUnlessExplicitlyOff(): void
+	{
+		foreach ([null, '', ' ', '1', 'true', 'yes', 'on', 'nonsense'] as $value) {
+			$this->assertTrue(\ADT\Configurator::isAnyHostDebugTokenAllowed($value), var_export($value, true));
+		}
+		foreach (['0', 'false', 'no', 'off', 'OFF'] as $value) {
+			$this->assertFalse(\ADT\Configurator::isAnyHostDebugTokenAllowed($value), $value);
+		}
+	}
 }
