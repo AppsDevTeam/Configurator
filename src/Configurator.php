@@ -139,22 +139,27 @@ final class Configurator extends \Nette\Bootstrap\Configurator
 			return true;
 		}
 
-		// The edge proxy (nginx-proxy) connects from a private address and always overwrites X-Real-IP
-		// with its client; works with real_ip of nginx on (REMOTE_ADDR is the client already) and off
 		$ip = (string) ($server['REMOTE_ADDR'] ?? '');
-		$realIp = (string) ($server['HTTP_X_REAL_IP'] ?? '');
-		if (self::isPrivateIp($ip) && filter_var($realIp, FILTER_VALIDATE_IP)) {
-			$ip = $realIp;
-		}
 
 		// Present (even empty - nginx of adt/recipes passes it only from the edge proxy) = the list of the
-		// server decides instead of private addresses, PREPROD_IPS of the project still adds its own IPs
+		// server decides instead of private addresses, PREPROD_IPS of the project still adds its own IPs.
+		// Compared with REMOTE_ADDR only: real_ip of that nginx (adt/recipes >= 1.14) puts the client there
+		// for the edge proxy alone, while X-Real-IP of a request bypassing the proxy (host port over the
+		// VPN, a container of a shared network) is whatever the client sent - it claimed a listed IP.
 		if (isset($server['HTTP_X_APP_PREPROD_ALLOWED'])) {
 			if ($server['HTTP_X_APP_PREPROD_ALLOWED'] === '1') {
 				return true;
 			}
-		} elseif (self::isPrivateIp($ip)) {
-			return true;
+		} else {
+			// Edge proxy without the header: it connects from a private address and always overwrites
+			// X-Real-IP with its client; works with real_ip of nginx on (REMOTE_ADDR is the client) and off
+			$realIp = (string) ($server['HTTP_X_REAL_IP'] ?? '');
+			if (self::isPrivateIp($ip) && filter_var($realIp, FILTER_VALIDATE_IP)) {
+				$ip = $realIp;
+			}
+			if (self::isPrivateIp($ip)) {
+				return true;
+			}
 		}
 
 		foreach (explode(',', $allowedIps) as $range) {
@@ -329,8 +334,20 @@ final class Configurator extends \Nette\Bootstrap\Configurator
 			$_COOKIE[DebugToken::CookieName] ?? null,
 			(array) $list,
 			(string) ($_SERVER['HTTP_HOST'] ?? ''),
-			anyHost: filter_var($_ENV['APP_DEBUG_ANY_HOST'] ?? true, FILTER_VALIDATE_BOOL),
+			anyHost: self::isAnyHostDebugTokenAllowed($_ENV['APP_DEBUG_ANY_HOST'] ?? null),
 		);
+	}
+
+
+	/**
+	 * A token of every host ("*") is accepted by default on purpose - one cookie for all projects of the
+	 * developer, the IP allowlist of the edge proxy (NGINX_PROXY_DEBUG_IPS) is what limits it. Decided by
+	 * the owner after 7.13 had made it opt-in; do not change the default without his explicit consent.
+	 * Only an explicit false value (0, false, no, off) turns it off, an empty or unset one keeps the default.
+	 */
+	public static function isAnyHostDebugTokenAllowed(?string $value): bool
+	{
+		return $value === null || trim($value) === '' || filter_var($value, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) !== false;
 	}
 
 

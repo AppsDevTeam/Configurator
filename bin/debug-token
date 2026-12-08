@@ -25,7 +25,7 @@ try {
 			$where = $host === DebugToken::AnyHost ? 'všechny domény' : $host;
 			echo "Cookie app-debug pro $where, platí do ", date('j. n. Y H:i e', $expiry), ":\n\n$token\n";
 			if ($host === DebugToken::AnyHost) {
-				fwrite(STDERR, "\nToken pro všechny domény server přijme jen s APP_DEBUG_ANY_HOST=1 v .env projektu.\n");
+				fwrite(STDERR, "\nToken platí na všech projektech s tvým klíčem, kromě těch s APP_DEBUG_ANY_HOST=0 v .env.\n");
 			}
 			break;
 
