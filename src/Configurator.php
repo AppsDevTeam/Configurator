@@ -108,11 +108,11 @@ final class Configurator extends \Nette\Bootstrap\Configurator
 
 	/**
 	 * Preprod (X-Forwarded-Port 4434 - the same header by which nginx serves release/www instead of
-	 * current/www) only with X-App-Preprod-Allowed: 1 from the edge proxy (nginx-proxy decides by
-	 * its NGINX_PROXY_PREPROD_IPS and lets the host in - the smoke check of the deploy). Without the
-	 * header (edge proxy not sending it yet) the former rules: PREPROD_IPS of .env (comma-separated
-	 * IPs or CIDRs) and private addresses. PREPROD_IPS="*" = open to all. Web 403 with
-	 * X-App-Preprod-Denied, the console is not affected. Call after loadEnv().
+	 * current/www) for X-App-Preprod-Allowed: 1 from the edge proxy (nginx-proxy decides by its
+	 * NGINX_PROXY_PREPROD_IPS of the server and lets the host in - the smoke check of the deploy) and
+	 * for the IPs of PREPROD_IPS of .env (comma-separated IPs or CIDRs) on top of them. Without the
+	 * header (edge proxy not sending it yet) also private addresses. PREPROD_IPS="*" = open to all.
+	 * Web 403 with X-App-Preprod-Denied, the console is not affected. Call after loadEnv().
 	 */
 	public function handlePreprodAccess(): void
 	{
@@ -139,12 +139,6 @@ final class Configurator extends \Nette\Bootstrap\Configurator
 			return true;
 		}
 
-		// Present (even empty - nginx of adt/recipes passes it only from the edge proxy) = the edge proxy
-		// decides; the former rules below only while it does not send the header
-		if (isset($server['HTTP_X_APP_PREPROD_ALLOWED'])) {
-			return $server['HTTP_X_APP_PREPROD_ALLOWED'] === '1';
-		}
-
 		// The edge proxy (nginx-proxy) connects from a private address and always overwrites X-Real-IP
 		// with its client; works with real_ip of nginx on (REMOTE_ADDR is the client already) and off
 		$ip = (string) ($server['REMOTE_ADDR'] ?? '');
@@ -153,9 +147,16 @@ final class Configurator extends \Nette\Bootstrap\Configurator
 			$ip = $realIp;
 		}
 
-		if (self::isPrivateIp($ip)) {
+		// Present (even empty - nginx of adt/recipes passes it only from the edge proxy) = the list of the
+		// server decides instead of private addresses, PREPROD_IPS of the project still adds its own IPs
+		if (isset($server['HTTP_X_APP_PREPROD_ALLOWED'])) {
+			if ($server['HTTP_X_APP_PREPROD_ALLOWED'] === '1') {
+				return true;
+			}
+		} elseif (self::isPrivateIp($ip)) {
 			return true;
 		}
+
 		foreach (explode(',', $allowedIps) as $range) {
 			if (self::ipInRange($ip, trim($range))) {
 				return true;
@@ -309,7 +310,7 @@ final class Configurator extends \Nette\Bootstrap\Configurator
 	 * `make debug-token` of adt/make. Only when the edge proxy allows the IP of the client by the header
 	 * X-App-Debug-Allowed: 1 (nginx-proxy of server-management-scripts, NGINX_PROXY_DEBUG_IPS) - the
 	 * proxy always overwrites it, without the proxy (locally, directly) the cookie does nothing.
-	 * A token of every host ("*") only with APP_DEBUG_ANY_HOST in .env.
+	 * A token of every host ("*") works on every project, APP_DEBUG_ANY_HOST=0 in .env turns it off.
 	 *
 	 * @param string|string[]|null $list
 	 * @throws Exception
@@ -328,7 +329,7 @@ final class Configurator extends \Nette\Bootstrap\Configurator
 			$_COOKIE[DebugToken::CookieName] ?? null,
 			(array) $list,
 			(string) ($_SERVER['HTTP_HOST'] ?? ''),
-			anyHost: !empty($_ENV['APP_DEBUG_ANY_HOST']),
+			anyHost: filter_var($_ENV['APP_DEBUG_ANY_HOST'] ?? true, FILTER_VALIDATE_BOOL),
 		);
 	}
 

@@ -241,7 +241,7 @@ final class BootstrapWebTest extends TestCase
 		}
 	}
 
-	public function testDebugModeByTokenOfHostOrOfEveryHostWhenAllowed(): void
+	public function testDebugModeByTokenOfHostOrOfEveryHostUnlessTurnedOff(): void
 	{
 		[$developer, $secretKey] = DebugTokenTest::sshKey('JohnDoe');
 		$env = (string) file_get_contents($this->root . '/.env');
@@ -255,10 +255,10 @@ final class BootstrapWebTest extends TestCase
 		$this->assertStringContainsString('fixture-exception', $this->request($port, '/', ['X-App-Debug-Allowed: 1', $cookie('127.0.0.1')], []));
 		$this->assertStringNotContainsString('fixture-exception', $this->request($port, '/', [$cookie('127.0.0.1')], []), 'without the proxy');
 		$this->assertStringNotContainsString('fixture-exception', $this->request($port, '/', ['X-App-Debug-Allowed: 1', $cookie('www.other.cz')], []));
-		$this->assertStringNotContainsString('fixture-exception', $this->request($port, '/', ['X-App-Debug-Allowed: 1', $cookie('*')], []));
-
-		file_put_contents($this->root . '/.env', "APP_DEBUG_ANY_HOST=1\n", FILE_APPEND);
 		$this->assertStringContainsString('fixture-exception', $this->request($port, '/', ['X-App-Debug-Allowed: 1', $cookie('*')], []));
+
+		file_put_contents($this->root . '/.env', "APP_DEBUG_ANY_HOST=0\n", FILE_APPEND);
+		$this->assertStringNotContainsString('fixture-exception', $this->request($port, '/', ['X-App-Debug-Allowed: 1', $cookie('*')], []));
 	}
 
 	/** @param list<string> $markers */
