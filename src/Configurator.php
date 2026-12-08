@@ -108,10 +108,11 @@ final class Configurator extends \Nette\Bootstrap\Configurator
 
 	/**
 	 * Preprod (X-Forwarded-Port 4434 - the same header by which nginx serves release/www instead of
-	 * current/www) only for PREPROD_IPS of .env (comma-separated IPs or CIDRs, "*" = open to all) and
-	 * private addresses: the smoke check of the deploy comes from the docker bridge, the VPN from
-	 * a private range. Empty = private addresses only. Web 403, the console is not affected. Call
-	 * after loadEnv().
+	 * current/www) only with X-App-Preprod-Allowed: 1 from the edge proxy (nginx-proxy decides by
+	 * its NGINX_PROXY_PREPROD_IPS and lets the host in - the smoke check of the deploy). Without the
+	 * header (edge proxy not sending it yet) the former rules: PREPROD_IPS of .env (comma-separated
+	 * IPs or CIDRs) and private addresses. PREPROD_IPS="*" = open to all. Web 403 with
+	 * X-App-Preprod-Denied, the console is not affected. Call after loadEnv().
 	 */
 	public function handlePreprodAccess(): void
 	{
@@ -122,6 +123,8 @@ final class Configurator extends \Nette\Bootstrap\Configurator
 		http_response_code(403);
 		header('Cache-Control: no-store');
 		header('Content-Type: text/plain; charset=utf-8');
+		// The deploy smoke check passes 403 of an app behind a login - this one must fail it
+		header('X-App-Preprod-Denied: 1');
 		echo "Forbidden\n";
 		exit;
 	}
@@ -134,6 +137,12 @@ final class Configurator extends \Nette\Bootstrap\Configurator
 	{
 		if (($server['HTTP_X_FORWARDED_PORT'] ?? null) !== '4434' || trim($allowedIps) === '*') {
 			return true;
+		}
+
+		// Present (even empty - nginx of adt/recipes passes it only from the edge proxy) = the edge proxy
+		// decides; the former rules below only while it does not send the header
+		if (isset($server['HTTP_X_APP_PREPROD_ALLOWED'])) {
+			return $server['HTTP_X_APP_PREPROD_ALLOWED'] === '1';
 		}
 
 		// The edge proxy (nginx-proxy) connects from a private address and always overwrites X-Real-IP

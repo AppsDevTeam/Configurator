@@ -181,26 +181,26 @@ MAINTENANCE_BYPASS=
 ## Preprod access
 
 Preprod of a deploy (port 4434 of the edge proxy, nginx serves `release/www` by the header
-`X-Forwarded-Port: 4434`) is open only to the IPs of `PREPROD_IPS` in `.env` - comma-separated
-IPs or CIDRs; empty or missing = private addresses only (since 7.13, before open to everybody),
-`*` alone = open to everybody:
-
-```
-PREPROD_IPS=78.80.93.27, 203.0.113.0/24
-```
+`X-Forwarded-Port: 4434`) is decided by the edge proxy: nginx-proxy sends `X-App-Preprod-Allowed: 1`
+for the IPs of its `NGINX_PROXY_PREPROD_IPS` and for the host (the smoke check of the deploy goes
+through the proxy of each host), `0` for anybody else (since 7.13). The list of who may see preprod
+is thus one per server, not one per project.
 
 ```php
 $configurator->loadEnv(__DIR__ . '/..');
 $configurator->handlePreprodAccess();
 ```
 
-- others get `403` before the application starts (the console is not affected); static files are
-  served by nginx and stay public
-- private and loopback addresses always pass: the smoke check of the deploy (curl on the server,
-  through the docker bridge) and the VPN
-- the client is `X-Real-IP` when the request comes from a private address (the edge proxy,
-  which always overwrites the header), otherwise `REMOTE_ADDR` - with or without `real_ip` of nginx
-- an invalid entry matches nothing, a typo closes preprod instead of opening it
+- others get `403` with `X-App-Preprod-Denied: 1` before the application starts (the console is not
+  affected; the smoke check of adt/docker-deployer fails on that header, a 403 of an app behind
+  a login passes); static files are served by nginx and stay public
+- nginx of adt/recipes (≥ 1.20) passes the header only from the edge proxy (empty otherwise), so
+  nobody bypassing the proxy (host port over the VPN, a container of a shared network) can claim it
+- `PREPROD_IPS=*` in `.env` = open to everybody, whatever the proxy says
+- without the header at all (an edge proxy that does not send it yet) the rules before 7.13 apply:
+  `PREPROD_IPS` (comma-separated IPs or CIDRs) and private and loopback addresses; the client is
+  `X-Real-IP` when the request comes from a private address, otherwise `REMOTE_ADDR`; an invalid
+  entry matches nothing
 
 ## Debug mode on servers
 
@@ -249,9 +249,10 @@ Safer defaults on servers - check the project before the update:
 - **Error e-mails**: none on the stages `local` and `ci`, even when `ERROR_EMAIL` is set (typically in
   `.env.common`). A project with another non-server stage adds it to `$stagesWithoutErrorEmails`,
   `protected array $stagesWithoutErrorEmails = [];` in its `App\Bootstrap` returns to the previous behaviour.
-- **Preprod**: an empty or missing `PREPROD_IPS` no longer opens preprod to everybody, only to private
-  addresses (smoke check of the deploy, VPN). Set the IPs of the office in `.env.<stage>`, or
-  `PREPROD_IPS=*` for a public preprod as before.
+- **Preprod**: the edge proxy decides (`X-App-Preprod-Allowed`, list `NGINX_PROXY_PREPROD_IPS` of
+  server-management-scripts); `PREPROD_IPS` of the project matters only behind a proxy that does not
+  send the header yet, and then an empty one means private addresses only, not everybody.
+  `PREPROD_IPS=*` keeps a public preprod.
 
 ## Tests
 
