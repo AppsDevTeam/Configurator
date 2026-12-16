@@ -88,21 +88,9 @@ class Bootstrap extends \ADT\Bootstrap
   commands with `APP_DEBUG=0` and a local emulation of production run in production mode as well);
   `ERROR_EMAIL` of `.env` overrides the recipient per stage, empty = no e-mails), `temp/`, parameters
   `rootDir`, `appDir`, `wwwDir`
-- secrets hidden in the Tracy log (HTML and `.md`, the attachments of ErrorLogger e-mails) and on the
-  BlueScreen: a scrubber hides every key matching `$sensitiveKeys` (`*PASS*`, `*SECRET*`, `*TOKEN*`,
-  `*_KEY*`, `*SALT*`, `*DSN*`, `*AUTH*`, `APP_DEVELOPERS`, cookies and the session ID, `app-debug`,
-  `MAINTENANCE_BYPASS` ...) - `$_ENV` and `$_SERVER` carry the whole `.env` of the container - and the
-  value of every cookie, whatever its name (remember-me and similar logins); ErrorLogger ≥ 3.4.5 leaves
-  the Environment section (`$_SERVER`, ini directives, `phpinfo()`) out of the logged reports. A project extends the
-  pattern by overriding the property; a scrubber set by the project before is kept. Values of the env
-  keys that SOPS encrypts (`$secretEnvKeys`, `*PASSWORD*`, `*SECRET*`, `*TOKEN*`, `*KEY*`, as
-  `encrypted_regex` of adt/recipes) and of `$sensitiveKeys`, 8 characters and longer, are hidden under any
-  key (a DSN argument, a property of a service); the bar panels (DI container, dumps) hide the names of
-  those env keys (`Debugger::$keysToHide`), they have no scrubber. Not covered:
-  the `.md` report of plain Tracy prints request headers and unnamed call arguments raw (scrubbed only
-  by ErrorLogger ≥ 3.4, which writes its own), and the URL (report title, `REQUEST_URI`,
-  `QUERY_STRING`, the line of `exception.log`) keeps secrets of the query string
-  (`tests/BootstrapWebTest.php`)
+- secrets hidden in the Tracy log, on the BlueScreen and in the Tracy bar by `ADT\Tracy\SecretHiding`
+  (see *Secrets in Tracy*) with the patterns `$sensitiveKeys` and `$secretEnvKeys` - a project extends
+  them by overriding the properties
 - configs `common`, `interface/<ui|console>`, `stage/<STAGE>`, `APP_ENV` (comma-separated),
   tenant configs, `addConfigs()`, `sandbox` (see *Sandbox of a restore drill*), `test` (`APP_TEST`
   in `.env` or env)
@@ -234,6 +222,45 @@ make debug-token [DOMAIN=www.example.cz] [DAYS=365]   # prints the cookie value
 - Leaving developer: remove the line, deploy. Tokens of the key stop working at once.
 - A leaked cookie works only from the allowed IPs and until it expires.
 
+## Secrets in Tracy
+
+`$_ENV` and `$_SERVER` carry the whole `.env` (a console command run by `docker exec --env-file`, FPM
+with `clear_env = no`), the DI container has it in the parameter `env`, and the values turn up under
+other names too - an argument (`$dsn`), a property of a service, a header. Tracy itself hides only a few
+exact names (`password`, `pin` ...). `ADT\Tracy\SecretHiding::install()` (called by `ADT\Bootstrap`)
+hides them in everything Tracy renders:
+
+- the BlueScreen (in the browser and in the error log, HTML and `.md`, the attachments of ErrorLogger
+  e-mails): a scrubber hides every key matching `$sensitiveKeys` (`*PASS*`, `*SECRET*`, `*TOKEN*`,
+  `*_KEY*`, `*SALT*`, `*DSN*`, `*AUTH*`, `APP_DEVELOPERS`, cookies and the session ID, `app-debug`,
+  `MAINTENANCE_BYPASS` ...), the value of every cookie, whatever its name (remember-me and similar logins),
+  and the values of the env keys matching `$secretEnvKeys` (`*PASSWORD*`, `*SECRET*`, `*TOKEN*`, `*KEY*`, as
+  `encrypted_regex` of adt/recipes) or `$sensitiveKeys`, 8 characters and longer, under any key; a scrubber
+  set by the project before is kept,
+- dumps of the bar (`bdump()`, `dump()`): they have no scrubber, so the names of those env keys are added
+  to `Debugger::$keysToHide` (and to the `keysToHide` of the BlueScreen),
+- the DI container panel of the bar: `ADT\Configurator` replaces the panel of nette/di by
+  `ADT\Tracy\ContainerPanel`, which hides the parameters whose values are secrets (a URL with a token,
+  an API key under any name) as well; `unset($configurator->defaultExtensions['adtContainerPanel'])` returns
+  the panel of nette/di, `di: debugger: false` turns the panel off.
+
+A project with its own bootstrap (without `ADT\Bootstrap`) calls it right after Tracy is enabled, with
+its own patterns when it has secrets named otherwise:
+
+```php
+$configurator->enableTracy($logDir);
+\ADT\Tracy\SecretHiding::install(
+	$_ENV,
+	secretEnvKeys: '~password|secret|token|key|pepper|credential~i',
+);
+```
+
+ErrorLogger >= 3.4.5 leaves the Environment section (`$_SERVER`, ini directives, `phpinfo()`) out of the
+logged reports and scrubs the URL. Not covered: the message of an exception, the `.md` report of plain
+Tracy without ErrorLogger >= 3.4 (request headers and unnamed call arguments raw), and the URL (report
+title, `REQUEST_URI`, `QUERY_STRING`, the line of `exception.log`) without ErrorLogger
+(`tests/BootstrapWebTest.php`, `tests/Tracy/`).
+
 ## Tracy bar with concurrent AJAX requests
 
 In debug mode `enableTracy()` stores the deferred Tracy bar content in `ADT\Tracy\LockFreeFileSession`
@@ -244,6 +271,14 @@ and writing and merges the changes of concurrent requests. A storage set by the 
 `enableTracy()` (`Debugger::setSessionStorage()`) is kept.
 
 ## Upgrading
+
+### 7.15
+
+- **Secrets in Tracy** are hidden by the public `ADT\Tracy\SecretHiding` (formerly private code of
+  `ADT\Bootstrap`, same behaviour), so a project without `ADT\Bootstrap` can use it too.
+- **DI container panel** of the Tracy bar is `ADT\Tracy\ContainerPanel` for every project on
+  `ADT\Configurator` (nette/di >= 3.2.9): the panel of nette/di showed the values of secrets under names
+  that were not in `keysToHide` (the whole `env` before 7.12, a URL with a token, an API key of a service).
 
 ### 7.14.1
 

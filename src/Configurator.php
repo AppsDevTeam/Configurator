@@ -2,6 +2,7 @@
 
 namespace ADT;
 
+use ADT\Tracy\ContainerPanelExtension;
 use ADT\Tracy\LockFreeFileSession;
 use Exception;
 use josegonzalez\Dotenv\Loader;
@@ -17,6 +18,16 @@ final class Configurator extends \Nette\Bootstrap\Configurator
 	private ?bool $autoRebuild = null;
 
 	private bool $debugModeByCookie = false;
+
+
+	public function __construct()
+	{
+		parent::__construct();
+		// DI container panel of the Tracy bar that does not show the secrets of the env, in place of the
+		// panel of nette/di (ADT\Tracy\SecretHiding); unset($configurator->defaultExtensions['adtContainerPanel'])
+		// returns the panel of nette/di
+		$this->defaultExtensions['adtContainerPanel'] = ContainerPanelExtension::class;
+	}
 
 
 	public function loadEnv(string $envDirectory, array $additionalFiles = []): self

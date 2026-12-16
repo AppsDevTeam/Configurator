@@ -18,6 +18,7 @@
 		"ext-ctype": "*",
 		"ext-sodium": "*",
 		"nette/bootstrap": "^3.2",
+		"nette/di": "^3.2.9",
 		"tracy/tracy": "^2.9",
 		"josegonzalez/dotenv": "^4.0"
     },
