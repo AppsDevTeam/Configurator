@@ -9,6 +9,7 @@ use Nette\DI\CompilerExtension;
 use Nette\DI\Container;
 use Nette\DI\Definitions\FactoryDefinition;
 use ReflectionClass;
+use ADT\Tracy\SecretHiding;
 use Tracy\Debugger;
 
 /**
@@ -78,20 +79,16 @@ abstract class Bootstrap
 
 	/**
 	 * Keys whose values Tracy hides in the error log (HTML and .md, also attached to the e-mails of
-	 * ErrorLogger) and on the BlueScreen: $_ENV and $_SERVER carry the whole .env of the container
-	 * (FPM clear_env = no), $_COOKIE the session ID and the developer key. Tracy itself hides only
-	 * a few exact names (password, pin ...). A project extends the pattern by overriding it.
+	 * ErrorLogger) and on the BlueScreen, see ADT\Tracy\SecretHiding. A project extends the pattern
+	 * by overriding it.
 	 */
-	protected string $sensitiveKeys = '~pass|pwd|secret|token|(^|[_-])(api)?key($|[_-])|apikey|salt|dsn'
-		. '|(^|[_-])auth|authorization|developers|cookie|sessid|session|bypass|app-debug~i';
+	protected string $sensitiveKeys = SecretHiding::SensitiveKeys;
 
 	/**
-	 * Env keys whose values are secrets (encrypted_regex of .sops.yaml of adt/recipes, SECRETS_PATTERN
-	 * of adt/make): Tracy hides their values wherever they turn up, not only under these keys - in an
-	 * argument ($dsn, $key), a property of a service, a header. Bar panels dump with exact key names only
-	 * (Debugger::$keysToHide, no scrubber), so the names of these keys are added there as well.
+	 * Env keys whose values are secrets, hidden wherever they turn up, see ADT\Tracy\SecretHiding.
+	 * A project extends the pattern by overriding it.
 	 */
-	protected string $secretEnvKeys = '~password|secret|token|key~i';
+	protected string $secretEnvKeys = SecretHiding::SecretEnvKeys;
 
 
 	/**
@@ -224,51 +221,10 @@ abstract class Bootstrap
 	}
 
 
-	/**
-	 * Values of $secretEnvKeys and $sensitiveKeys in the env. Short ones are left out - a value such as
-	 * "1" or "root" would hide every dump that contains it.
-	 *
-	 * @return array<string, string>
-	 */
-	private function getSecretEnv(): array
-	{
-		return array_filter(
-			$_ENV,
-			fn(mixed $value, string|int $key): bool => is_string($value) && strlen($value) >= 8
-				&& (preg_match($this->secretEnvKeys, (string) $key) || preg_match($this->sensitiveKeys, (string) $key)),
-			ARRAY_FILTER_USE_BOTH,
-		);
-	}
-
-
-	/** @param array<string, string> $needles */
-	private function containsAny(string $haystack, array $needles): bool
-	{
-		foreach ($needles as $_needle) {
-			if (str_contains($haystack, $_needle)) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-
 	protected function setupContainer(string $interface): Container
 	{
 		$this->configurator->enableTracy($this->rootDir . '/log');
-		$blueScreen = Debugger::getBlueScreen();
-		$projectScrubber = $blueScreen->scrubber;
-		$secretEnv = $this->getSecretEnv();
-		$secretKeys = array_map(strtolower(...), array_keys($secretEnv));
-		$blueScreen->keysToHide = [...$blueScreen->keysToHide, ...$secretKeys];
-		Debugger::$keysToHide = [...Debugger::$keysToHide, ...$secretKeys];
-		// Every cookie, not only the ones named by $sensitiveKeys: any of them can carry a login
-		// (remember-me, a token of a third party ...); the scrubber gets the key only, not the array
-		$blueScreen->scrubber = fn(string $key, mixed $value, ?string $class): bool
-			=> (bool) preg_match($this->sensitiveKeys, $key)
-				|| (isset($_COOKIE[$key]) && $_COOKIE[$key] === $value)
-				|| (is_string($value) && $this->containsAny($value, $secretEnv))
-				|| ($projectScrubber !== null && $projectScrubber($key, $value, $class));
+		SecretHiding::install($_ENV, $this->sensitiveKeys, $this->secretEnvKeys);
 		if (!$this->strictDeprecations) {
 			Debugger::$strictMode = E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED;
 			error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);
