@@ -11,6 +11,7 @@ use Nette\DI\Container;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use Tracy\Debugger;
+use Tracy\Dumper;
 
 /**
  * DI container panel of the Tracy bar: the parameters of the container (the whole .env in `env`, values
@@ -41,6 +42,7 @@ final class ContainerPanelTest extends TestCase
 	{
 		$neon = "parameters:\n\tpartner:\n\t\turl: 'https://partner.example/?k=" . self::secret('partner') . "'\n"
 			. "\t\ttimeout: 10\n\tvisible: visible-parameter\n"
+			. "services:\n\tpartnerClient: " . PartnerClient::class . "(%env.PARTNER_API_KEY%, visible-endpoint)\n"
 			. ($di ? "di:\n" . implode('', array_map(fn($k, $v) => "\t$k: $v\n", array_keys($di), $di)) : '');
 		file_put_contents($this->root . '/common.neon', $neon);
 
@@ -66,9 +68,15 @@ final class ContainerPanelTest extends TestCase
 		$container = $this->createContainer(debugMode: false);
 		$keysToHide = Debugger::getBlueScreen()->keysToHide;
 
+		$container->getService('partnerClient');
+
 		$html = (new ContainerPanel($container))->getPanel();
+		// created services are dumped live, their data go to the page with the bar later
+		$snapshot = json_encode(Dumper::$liveSnapshot);
 
 		$this->assertStringNotContainsString(self::secret(''), $html);
+		$this->assertStringNotContainsString(self::secret(''), (string) $snapshot);
+		$this->assertStringContainsString('visible-endpoint', (string) $snapshot);
 		$this->assertStringContainsString('visible-parameter', $html);
 		$this->assertStringContainsString('visible-project-url', $html);
 		$this->assertSame($keysToHide, Debugger::getBlueScreen()->keysToHide, 'the extra keys are only for the rendering');
@@ -78,6 +86,17 @@ final class ContainerPanelTest extends TestCase
 	public function testReplacesThePanelOfNetteInDebugMode(): void
 	{
 		$container = $this->createContainer(debugMode: true, di: ['debugger' => 'true']);
+		$code = (string) file_get_contents((new \ReflectionClass($container))->getFileName());
+
+		$this->assertStringContainsString('ADT\Tracy\ContainerPanel', $code);
+		$this->assertStringNotContainsString('Nette\Bridges\DITracy\ContainerPanel', $code);
+	}
+
+	#[RunInSeparateProcess]
+	public function testReplacesThePanelOfNetteByDefault(): void
+	{
+		// no `di: debugger`: the panel goes with a Tracy bar in the container (the tracy extension)
+		$container = $this->createContainer(debugMode: true);
 		$code = (string) file_get_contents((new \ReflectionClass($container))->getFileName());
 
 		$this->assertStringContainsString('ADT\Tracy\ContainerPanel', $code);
@@ -100,5 +119,16 @@ final class ContainerPanelTest extends TestCase
 		$code = (string) file_get_contents((new \ReflectionClass($container))->getFileName());
 
 		$this->assertStringNotContainsString('ContainerPanel', $code);
+	}
+}
+
+
+/** A client of an API with its key in a property named otherwise than the env key */
+final class PartnerClient
+{
+	public function __construct(
+		private string $token,
+		public string $endpoint,
+	) {
 	}
 }

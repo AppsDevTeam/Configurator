@@ -238,10 +238,12 @@ hides them in everything Tracy renders:
   `encrypted_regex` of adt/recipes) or `$sensitiveKeys`, 8 characters and longer, under any key; a scrubber
   set by the project before is kept,
 - dumps of the bar (`bdump()`, `dump()`): they have no scrubber, so the names of those env keys are added
-  to `Debugger::$keysToHide` (and to the `keysToHide` of the BlueScreen),
+  to `Debugger::$keysToHide` (and to the `keysToHide` of the BlueScreen) - a dumped object with the
+  secret in a property named otherwise stays readable,
 - the DI container panel of the bar: `ADT\Configurator` replaces the panel of nette/di by
-  `ADT\Tracy\ContainerPanel`, which hides the parameters whose values are secrets (a URL with a token,
-  an API key under any name) as well; `unset($configurator->defaultExtensions['adtContainerPanel'])` returns
+  `ADT\Tracy\ContainerPanel`, which hides the parameters and the properties of the created services
+  whose values are secrets (a URL with a token, a `$token` of an API client) as well - every key of such
+  a name in the panel; `unset($configurator->defaultExtensions['adtContainerPanel'])` returns
   the panel of nette/di, `di: debugger: false` turns the panel off.
 
 A project with its own bootstrap (without `ADT\Bootstrap`) calls it right after Tracy is enabled, with
@@ -278,7 +280,7 @@ and writing and merges the changes of concurrent requests. A storage set by the 
   `ADT\Bootstrap`, same behaviour), so a project without `ADT\Bootstrap` can use it too.
 - **DI container panel** of the Tracy bar is `ADT\Tracy\ContainerPanel` for every project on
   `ADT\Configurator` (nette/di >= 3.2.9): the panel of nette/di showed the values of secrets under names
-  that were not in `keysToHide` (the whole `env` before 7.12, a URL with a token, an API key of a service).
+  that were not in `keysToHide` (the whole `env` before 7.12, a URL with a token, a `$token` of a service).
 
 ### 7.14.1
 

@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace ADT;
 
+use ADT\Tracy\SecretHiding;
 use Nette\DI\Compiler;
 use Nette\DI\CompilerExtension;
 use Nette\DI\Container;
 use Nette\DI\Definitions\FactoryDefinition;
 use ReflectionClass;
-use ADT\Tracy\SecretHiding;
 use Tracy\Debugger;
 
 /**

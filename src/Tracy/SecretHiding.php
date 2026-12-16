@@ -47,8 +47,14 @@ final class SecretHiding
 	/** @var array<string, string> */
 	private static array $secretValues = [];
 
+	/** Limit of the arrays and objects findSecretKeys() walks through (a service graph can be huge) */
+	private const MaxNodes = 20000;
+
 
 	/**
+	 * Call it once, right after Tracy is enabled: a second call replaces the values and the patterns of
+	 * the first one (the scrubber reads them when it runs).
+	 *
 	 * @param array<string|int, mixed> $env typically $_ENV after loadEnv()
 	 */
 	public static function install(
@@ -105,27 +111,66 @@ final class SecretHiding
 
 
 	/**
-	 * Names of the keys of a nested array whose values are secrets (by the rule of the scrubber) -
-	 * for dumps that take keysToHide only, such as the parameters of the DI container panel
+	 * Names of the keys (array keys, properties of objects) whose values are secrets by the rule of the
+	 * scrubber, in a nested array or an object graph - for dumps that take keysToHide only, such as the
+	 * parameters and the services of the DI container panel. Only the name is returned, so every key of the
+	 * same name is then hidden in the dump (on the safe side).
 	 *
-	 * @param array<mixed> $data
+	 * @param array<mixed>|object $data
 	 * @return list<string> lower-case, as keysToHide compares them
 	 */
-	public static function findSecretKeys(array $data): array
+	public static function findSecretKeys(array|object $data, int $depth = 7): array
 	{
 		$keys = [];
-		foreach ($data as $key => $value) {
-			if (is_array($value)) {
-				array_push($keys, ...self::findSecretKeys($value));
-			} elseif (self::isSecret((string) $key, $value)) {
-				$keys[] = strtolower((string) $key);
-			}
-		}
-		return array_values(array_unique($keys));
+		$nodes = 0;
+		self::collectSecretKeys($data, $depth, new \WeakMap, $nodes, $keys);
+		return array_map(strval(...), array_keys($keys));
 	}
 
 
-	/** For tests: back to the state before install() (the settings of Tracy are not restored) */
+	/**
+	 * @param array<mixed>|object $data
+	 * @param \WeakMap<object, true> $seen
+	 * @param array<string, true> $keys
+	 */
+	private static function collectSecretKeys(array|object $data, int $depth, \WeakMap $seen, int &$nodes, array &$keys): void
+	{
+		if (++$nodes > self::MaxNodes) {
+			return;
+		}
+		if (is_object($data)) {
+			if ($data instanceof \Closure || isset($seen[$data])) {
+				return;
+			}
+			$seen[$data] = true;
+			// without triggering lazy objects and getters; private and protected properties have
+			// the mangled name "\0Class\0name"
+			$items = [];
+			foreach (get_mangled_object_vars($data) as $name => $value) {
+				$items[substr((string) strrchr("\0" . $name, "\0"), 1)] = $value;
+			}
+		} else {
+			$items = $data;
+		}
+
+		foreach ($items as $key => $value) {
+			if (is_array($value) || is_object($value)) {
+				if ($depth > 1) {
+					self::collectSecretKeys($value, $depth - 1, $seen, $nodes, $keys);
+				}
+			} elseif (self::isSecret((string) $key, $value)) {
+				$keys[strtolower((string) $key)] = true;
+			}
+		}
+	}
+
+
+	/**
+	 * For tests: back to the state before install() (the settings of Tracy are not restored); outside
+	 * tests it would silently turn off the hiding by values of the installed scrubber
+	 *
+	 * @internal
+	 */
 	public static function reset(): void
 	{
 		self::$sensitiveKeys = self::SensitiveKeys;
