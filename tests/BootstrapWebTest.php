@@ -156,6 +156,20 @@ final class BootstrapWebTest extends TestCase
 		$this->assertFileDoesNotExist($this->root . '/log/mail.txt');
 	}
 
+	public function testAjaxErrorIsPlainText(): void
+	{
+		$port = $this->startServer(['FIXTURE_ROOT' => $this->root]);
+
+		$response = $this->request($port, '/?error-page', ['X-Requested-With: XMLHttpRequest'], []);
+		$this->assertStringContainsString(' 500 ', $response);
+		$this->assertMatchesRegularExpression('~^Content-Type: text/plain; charset=utf-8$~mi', $response);
+		$this->assertStringEndsWith("\nOmlouváme se, ale při zpracování Vašeho požadavku nastala chyba. Zkuste to, prosím, později.", $response);
+
+		$page = $this->request($port, '/?error-page', [], []);
+		$this->assertMatchesRegularExpression('~^Content-Type: text/html~mi', $page);
+		$this->assertStringContainsString('<h1>To se nemělo stát :(</h1>', $page);
+	}
+
 	public function testServerStageMails(): void
 	{
 		$port = $this->startServer(['FIXTURE_ROOT' => $this->root, 'FIXTURE_ERROR_LOGGER' => '1']);

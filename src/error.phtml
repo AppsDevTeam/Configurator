@@ -11,6 +11,11 @@ $title = 'To se nemělo stát :(';
 $content = 'Omlouváme se, ale při zpracování Vašeho požadavku nastala chyba. Zkuste to, prosím, později.';
 
 if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
+	// AJAX forms (adt-js-components >= 3) show the body of an error response only when it is text/plain,
+	// otherwise just "HTTP 500:" of Naja - they never put HTML of a response into the page
+	if (!headers_sent()) {
+		header('Content-Type: text/plain; charset=utf-8');
+	}
 	echo $content;
 	exit;
 }

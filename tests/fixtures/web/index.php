@@ -33,6 +33,15 @@ if (isset($_GET['ok'])) {
 	exit;
 }
 
+// The error page as the error presenter of an application shows it (ADT\Utils\ErrorPresenter): after Nette
+// set the response to an HTML 500
+if (isset($_GET['error-page'])) {
+	http_response_code(500);
+	header('Content-Type: text/html; charset=utf-8');
+	require \Tracy\Debugger::$errorTemplate;
+	exit;
+}
+
 function processRequest(string $password, string $note): never
 {
 	throw new \RuntimeException('fixture-exception ' . $note);
